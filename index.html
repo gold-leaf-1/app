@@ -126,8 +126,16 @@ table.t input,table.t select{width:100%;border:1px solid var(--line);border-radi
 .p-sale{background:var(--green2)}.p-task{background:var(--gold)}.p-due{background:var(--red)}
 .check{width:26px;height:26px;border-radius:50%;border:2px solid var(--green2);background:none;flex:none;display:grid;place-items:center;color:#fff;font-size:14px;padding:0}
 .check.done{background:var(--green2)}
-.syncpill{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--goldbg);color:var(--gold);font-weight:600;white-space:nowrap}
-.syncpill.ok{background:var(--greenbg);color:var(--green)}
+.syncbtn{color:var(--gold);font-weight:700;font-size:15px}
+.syncbtn.ok{color:var(--green2)}
+.top select.in{min-height:42px;height:42px;padding:6px 10px;border:0;box-shadow:var(--shadow);background:var(--card)}
+.filt{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.filt span{font-size:14px;color:var(--muted);white-space:nowrap}
+.filt select{flex:1;max-width:340px;min-height:42px;padding:8px 12px}
+.az{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.az button{flex:none;min-width:36px;height:36px;padding:0 8px;border:1px solid var(--line);background:var(--card);border-radius:10px;font-weight:600;font-size:14px;color:var(--ink)}
+.az button.on{background:var(--green);border-color:var(--green);color:#fff}
+.az button:disabled{opacity:.3}
 
 @media(min-width:900px){
   .tabs{display:none}
@@ -176,6 +184,7 @@ const ICON={
  todo:'<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4M16 3v4M8.5 14l2.5 2.5 4.5-5"/>',
  out:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
  reports:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  mkt:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.8c2.1.7 3.5 2.6 3.5 5.2"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.3-1.3L14 3h-4l-.3 2.4a7 7 0 0 0-2.3 1.3l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .9.1 1.3l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.3 1.3L10 21h4l.3-2.4a7 7 0 0 0 2.3-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/>',
  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
@@ -798,6 +807,15 @@ function rowHtml(e){
   const amt=e.type==='mileage'?money(e.miles*S.settings.mileRate):money(e.amount);
   return `<button class="item" onclick="openEntry('${e.id}')"><span class="dot ${e.type}">${L}</span><div class="mid"><div class="t">${esc(t)}</div><div class="s">${nice(e.date)}${desc(e)?' · '+esc(desc(e)):''}</div></div><div class="amt">${e.type==='sale'?'':'−'}${amt}<br>${b}</div></button>`;
 }
+/* Long lists show the first five rows, with a button for the rest. `more` remembers which lists are opened; it is cleared when she changes tab. */
+let more={};
+function capped(key,rows,empty){
+  if(!rows.length)return `<div class="list"><div class="empty">${empty}</div></div>`;
+  const open=!!more[key];
+  return `<div class="list">${(open?rows:rows.slice(0,5)).join('')}</div>`+(rows.length>5?`<button class="btn sm block" style="margin-top:8px" onclick="more['${key}']=!more['${key}'];render()">${open?'Show fewer':`Show all ${rows.length}`}</button>`:'');
+}
+const filtBy=(cur,opts,js)=>`<label class="filt"><span>Filter by</span><select class="in" onchange="${js}">${opts.map(([k,l])=>`<option value="${esc(k)}" ${cur===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+const exportBtn=(fn,what)=>`<button class="btn block" style="margin-top:20px" onclick="${fn}()">Export ${what}</button>`;
 const listOf=(a,empty)=>`<div class="list">${a.length?a.map(rowHtml).join(''):`<div class="empty">${empty}</div>`}</div>`;
 const byDateDesc=(a,b)=>b.date.localeCompare(a.date)||String(b.updatedAt).localeCompare(String(a.updatedAt));
 function autoTasks(){
@@ -808,7 +826,8 @@ function autoTasks(){
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
 function pageTop(t,sub,extra){return `<div class="top"><div><h1>${t}</h1><div class="muted">${sub||''}</div></div><div class="row">${extra||''}${syncPill()}<button class="iconbtn mobileonly" onclick="go('settings')" aria-label="Settings">${ico('settings')}</button><button class="topmic mobileonly" onclick="openRecord()" aria-label="Record something">${ico('mic')}</button></div></div>`}
-function syncPill(){if(!S.settings.sheetUrl)return'';const p=S.entries.filter(e=>!e.synced).length;return `<span class="syncpill ${p?'':'ok'}" onclick="syncNow(true)">${p?p+' waiting to sync':'Synced'}</span>`}
+function syncPill(){if(!S.settings.sheetUrl)return'';const p=S.entries.filter(e=>!e.synced).length+(S.contacts||[]).filter(c=>!c.synced).length;
+  return `<button class="iconbtn syncbtn ${p?'':'ok'}" onclick="syncNow(true)" aria-label="${p?p+' waiting to sync. Tap to sync now':'Synced. Tap to sync again'}" title="${p?p+' waiting to sync':'Synced'}">${p?(p>99?'99+':p):ico('check')}</button>`}
 
 function vHome(){
   const ym=today().slice(0,7),y=today().slice(0,4),sales=ofType('sale');
@@ -821,26 +840,31 @@ function vHome(){
   <div class="grid kpis">
     <div class="card kpi" role="button" tabindex="0" style="cursor:pointer" onclick="filter='all';go('sales')"><div class="l">Sales this month ›</div><div class="v">${money0(mSales)}</div></div>
     <div class="card kpi ${owed?'warn':''}" role="button" tabindex="0" style="cursor:pointer" onclick="filter='unpaid';go('sales')"><div class="l">Customers owe you ›</div><div class="v">${money0(owed)}</div></div>
-    ${iOwe?`<div class="card kpi warn" role="button" tabindex="0" style="cursor:pointer" onclick="outFilter='purchase';go('out')"><div class="l">You owe suppliers ›</div><div class="v">${money0(iOwe)}</div></div>`:`<div class="card kpi" role="button" tabindex="0" style="cursor:pointer" onclick="go('reports')"><div class="l">Sales this year ›</div><div class="v">${money0(P.sales)}</div></div>`}
-    <div class="card kpi good" role="button" tabindex="0" style="cursor:pointer" onclick="go('reports')"><div class="l">Profit this year (est.) ›</div><div class="v">${money0(P.net)}</div></div>
+    ${iOwe?`<div class="card kpi warn" role="button" tabindex="0" style="cursor:pointer" onclick="outFilter='owed';go('out')"><div class="l">You owe suppliers ›</div><div class="v">${money0(iOwe)}</div></div>`:`<div class="card kpi" role="button" tabindex="0" style="cursor:pointer" onclick="go('reports')"><div class="l">Sales this year ›</div><div class="v">${money0(P.sales)}</div></div>`}
+    <div class="card kpi good" role="button" tabindex="0" style="cursor:pointer" onclick="go('reports')"><div class="l">Profit this year ›</div><div class="v">${money0(P.net)}</div></div>
   </div>
   ${S.inbox.length?`<h3>Voice notes to confirm (${S.inbox.length})</h3><div class="list">${S.inbox.map(n=>`<button class="item" data-swipe="note:${esc(n.id)}" style="touch-action:pan-y" onclick="confirmNote('${esc(n.id)}')"><span class="dot task">${ico('mic')}</span><div class="mid"><div class="t" style="white-space:normal;font-weight:500">“${esc(n.text)}”</div><div class="s">${n.when?new Date(n.when).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):''} · tap to check and save · swipe left to delete</div></div></button>`).join('')}</div>`:''}
-  <div class="two"><div><h3>Needs your attention</h3><div class="list">${
+  <div class="two"><div><h3>Needs your attention</h3>${capped('attn',
     [...auto.map(a=>`<button class="item" data-swipe="entry:${a.id}" style="touch-action:pan-y" onclick="openEntry('${a.id}')"><span class="dot ${a.kind==='pay'?'expense':'purchase'}">${a.kind==='pay'?'$':'✉'}</span><div class="mid"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.sub)}</div></div></button>`),
-     ...tasks.slice(0,4).map(e=>taskRow(e,false,true))].join('')||'<div class="empty">Nothing waiting. Nice.</div>'}</div></div>
+     ...tasks.map(e=>taskRow(e,false,true))],'Nothing waiting. Nice.')}</div>
   <div><h3>Latest</h3>${listOf(live().filter(e=>e.type!=='task').sort(byDateDesc).slice(0,6),'Nothing recorded yet. Tap the green microphone.')}</div></div>`;
 }
 function vSales(){
-  let a=ofType('sale').sort(byDateDesc);const n=k=>k==='unpaid'?a.filter(e=>e.status==='unpaid').length:a.filter(e=>e.invoice==='needed').length;
-  const all=a;if(filter==='unpaid')a=a.filter(e=>e.status==='unpaid');if(filter==='inv')a=a.filter(e=>e.invoice==='needed');
+  const all=ofType('sale').sort(byDateDesc),custs=[...new Set(all.map(e=>e.party).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+  const tests={all:()=>true,unpaid:e=>e.status==='unpaid',paid:e=>e.status==='paid',inv:e=>e.invoice==='needed'};
+  if(!tests[filter]&&!(filter.startsWith('cust:')&&custs.includes(filter.slice(5))))filter='all';
+  const a=all.filter(tests[filter]||(e=>e.party===filter.slice(5))),n=k=>all.filter(tests[k]).length;
   return pageTop('Sales',`${all.length} deliveries · ${money(sum(all,e=>e.amount))}`)+
-  `<div class="chips">${[['all','All'],['unpaid',`Not paid (${n('unpaid')})`],['inv',`Invoice to send (${n('inv')})`]].map(([k,l])=>`<button class="chip ${filter===k?'on':''}" onclick="filter='${k}';render()">${l}</button>`).join('')}</div>`+listOf(a,'Nothing here.');
+  filtBy(filter,[['all',`All (${all.length})`],['unpaid',`Not paid (${n('unpaid')})`],['paid',`Paid (${n('paid')})`],['inv',`Invoice to send (${n('inv')})`],...custs.map(c=>['cust:'+c,'Customer: '+c])],"filter=this.value;more={};render()")+
+  capped('sales',a.map(rowHtml),'Nothing here.')+exportBtn('exportSales','sales');
 }
 function vOut(){
-  let a=live().filter(e=>['purchase','expense','mileage'].includes(e.type)).sort(byDateDesc);if(outFilter!=='all')a=a.filter(e=>e.type===outFilter);
+  const all=live().filter(e=>['purchase','expense','mileage'].includes(e.type)).sort(byDateDesc);
+  const a=outFilter==='all'?all:outFilter==='owed'?all.filter(e=>e.type==='purchase'&&e.status==='unpaid'):all.filter(e=>e.type===outFilter),n=k=>all.filter(e=>e.type===k).length;
   return pageTop('Expenses','Baklava you bought, expenses, and miles driven')+
-  `<div class="chips">${[['all','All'],['purchase','Baklava bought'],['expense','Expenses'],['mileage','Miles']].map(([k,l])=>`<button class="chip ${outFilter===k?'on':''}" onclick="outFilter='${k}';render()">${l}</button>`).join('')}</div>
-  <div class="row" style="margin:2px 0 12px;gap:10px"><button class="btn sm" onclick="$('#bankFile').click()">Import bank file</button><span class="muted small" style="flex:1">Chase “QuickBooks (.QBO)” download. Matches what you recorded, adds the rest, never twice.</span><input type="file" id="bankFile" style="display:none" onchange="bankFile(this)"></div>`+listOf(a,'Nothing here yet.');
+  filtBy(outFilter,[['all',`All (${all.length})`],['purchase',`Baklava bought (${n('purchase')})`],['owed',`Baklava not paid for yet (${all.filter(e=>e.type==='purchase'&&e.status==='unpaid').length})`],['expense',`Expenses (${n('expense')})`],['mileage',`Miles (${n('mileage')})`]],"outFilter=this.value;more={};render()")+
+  `<div class="row" style="margin:2px 0 12px;gap:10px"><button class="btn sm" onclick="$('#bankFile').click()">Import bank file</button><span class="muted small" style="flex:1">A bank download in QBO format. Matches what you recorded, adds the rest, never twice.</span><input type="file" id="bankFile" style="display:none" onchange="bankFile(this)"></div>`+
+  capped('out',a.map(rowHtml),'Nothing here yet.')+exportBtn('exportExpenses','expenses');
 }
 /* ---------- to-do: priorities, categories, repeating tasks, "hide until", steps, coming-up pop-up
    (the same rules as the Nudge to-do app, stored in the Sheet's To-do tab) ---------- */
@@ -909,15 +933,15 @@ function subDel(i){draft.subs.splice(i,1);showForm()}
 function vTodo(){
   const open=todoList(),later=openTasks().filter(e=>parked(e)&&todoHit(e)).sort((a,b)=>a.later.localeCompare(b.later)),
     done=ofType('task').filter(e=>e.status==='done'&&todoHit(e)).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))),auto=autoTasks(),cats=catNames();
-  let h=pageTop('To-do',`${open.length+auto.length} open`,`<button class="btn sm" onclick="newDraft('task')">+ Add</button>`)+
+  let h=pageTop('To-do',`${open.length+auto.length} open`,`<button class="iconbtn" onclick="newDraft('task')" aria-label="Add a to-do" title="Add a to-do">${ico('plus')}</button>`)+
   `<div class="seg" style="max-width:280px;margin-bottom:12px">${[['list','List'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>
   <input class="in" id="tq" type="search" placeholder="Search your to-dos" value="${esc(todoQuery)}" oninput="todoSearch(this.value)" style="margin-bottom:10px">
-  <div class="chips">${[['all','All'],...cats.map(c=>[c,c])].map(([k,l])=>`<button class="chip ${todoCat===k?'on':''}" onclick="todoCat=this.dataset.c;render()" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
+  ${filtBy(todoCat,[['all','All'],...cats.map(c=>[c,c])],"todoCat=this.value;more={};render()")}`;
   if(todoMode==='list'){
-    h+=`<div class="two"><div><h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3><div class="list">${open.map(e=>taskRow(e,true)).join('')||'<div class="empty">Nothing on your list.</div>'}</div>
+    h+=`<div class="two"><div><h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3>${capped('todo',open.map(e=>taskRow(e,true)),'Nothing on your list.')}
     ${later.length?`<h3><a href="#" onclick="showLater=!showLater;render();return false" style="color:inherit;text-decoration:none">${showLater?'▾':'▸'} Hidden until later (${later.length})</a></h3>${showLater?`<div class="list">${later.map(e=>taskRow(e)).join('')}</div>`:''}`:''}
-    ${done.length?`<h3>Done</h3><div class="list">${done.slice(0,8).map(e=>taskRow(e)).join('')}</div>`:''}</div>
-    <div><h3 style="margin-top:0">From your books <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— these tick themselves off</span></h3><div class="list">${auto.map(autoRow).join('')||'<div class="empty">Everyone has paid and every invoice is sent.</div>'}</div></div></div>`;
+    ${done.length?`<h3>Done</h3>${capped('done',done.map(e=>taskRow(e)),'')}`:''}</div>
+    <div><h3 style="margin-top:0">From your books <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— these tick themselves off</span></h3>${capped('auto',auto.map(autoRow),'Everyone has paid and every invoice is sent.')}</div></div>`;
   }else{
     const [y,m]=calMonth.split('-').map(Number),first=new Date(y,m-1,1,12),start=addDays(first,-first.getDay());
     const dated=openTasks().filter(e=>e.date&&todoHit(e)).sort(taskOrder),marks={};const add=(d,c)=>{(marks[d]=marks[d]||[]).push(c)};
@@ -931,7 +955,7 @@ function vTodo(){
     <div class="small muted" style="margin-top:10px">Each dot is a to-do in its priority colour: ${dot(PCOL[1])} 1 &nbsp;${dot(PCOL[2])} 2 &nbsp;${dot(PCOL[3])} 3 &nbsp;${dot(PCOL[4])} 4 &nbsp;·&nbsp; ${dot('var(--green2)')} delivery &nbsp;${dot('var(--red)')} payment due${lateN?`<br>${lateN} to-do${lateN===1?' is':'s are'} past due: those days have a red number.`:''}</div></div>
     <div><h3 style="margin-top:0">${fromIso(calDay).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h3><div class="list">${dayItems.join('')||'<div class="empty">Nothing on this day.</div>'}</div></div></div>`;
   }
-  return h;
+  return h+exportBtn('exportTodo','to-dos');
 }
 
 function pnl(y){
@@ -957,13 +981,7 @@ function vReports(){
     <p class="small muted" style="margin-bottom:0">Collected so far ${money(P.collected)} · still owed ${money(P.owed)}. Estimate only — the accountant decides the final treatment (unsold stock, mileage method, cash vs. accrual).</p></div>
   <div><div class="card"><h2>How customers paid</h2>${bars(P.methods)}</div>
   <div class="card" style="margin-top:12px"><h2>Sales by customer</h2>${bars(P.cust)}</div></div></div>
-  <h3>Year-end files for the accountant · ${repYear}</h3>
-  <div class="card"><div class="row wrap">
-    <button class="btn" onclick="exportQB()">Sales — QuickBooks invoice import (.csv)</button>
-    <button class="btn" onclick="exportExpenses()">Expenses (.csv)</button>
-    <button class="btn" onclick="exportLedger()">Everything, one ledger (.csv)</button>
-    <button class="btn" onclick="window.print()">Print this report</button></div>
-    <p class="small muted" style="margin-bottom:0">These open in Excel and Google Sheets, and the sales file follows QuickBooks Online's invoice-import column layout.</p></div>`;
+  ${exportBtn('exportLedger',`${repYear}: every sale and expense`)}`;
 }
 function vSettings(){
   const s=S.settings;
@@ -1009,18 +1027,31 @@ function download(name,text,type){const a=document.createElement('a');a.href=URL
 const csv=rows=>rows.map(r=>r.map(c=>{c=String(c??'');return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\r\n');
 const us=d=>{const[y,m,dd]=d.split('-');return `${m}/${dd}/${y}`};
 const inYear=e=>e.date.startsWith(String(repYear));
-function exportQB(){
-  const rows=[['InvoiceNo','Customer','InvoiceDate','DueDate','Terms','Memo','Item(Product/Service)','ItemDescription','ItemQuantity','ItemRate','ItemAmount','PaymentStatus','PaymentMethod','PaymentDate']];let n=0;
-  for(const e of ofType('sale').filter(inYear).sort((a,b)=>a.date.localeCompare(b.date))){const no=e.invoiceNo||('S'+repYear+'-'+String(++n).padStart(4,'0'));
-    const its=(e.items&&e.items.length)?e.items:[{product:'Baklava',qty:1,price:e.amount}],t=sum(its,i=>i.qty*i.price)||1,k=e.amount/t;
-    for(const i of its)rows.push([no,e.party,us(e.date),us(e.date),'Due on receipt',e.note,i.product,(product(i.product)?.line||'')+' line',i.qty,(i.price*k).toFixed(2),(i.qty*i.price*k).toFixed(2),e.status,e.method,e.paidDate?us(e.paidDate):''])}
-  download(`${repYear} sales - QuickBooks invoice import.csv`,csv(rows));
+/* The Export button at the bottom of each tab: everything on that tab, all years, as a .csv that opens in Excel and Google Sheets. */
+const usd=d=>d?us(d):'';
+function exportSales(){
+  const rows=[['Date','Customer','Items','Amount','Paid?','Payment method','Paid date','Invoice #','Note']];
+  for(const e of ofType('sale').sort((a,b)=>a.date.localeCompare(b.date)))
+    rows.push([usd(e.date),e.party,desc(e),(+e.amount||0).toFixed(2),e.status,e.method,usd(e.paidDate),e.invoiceNo||'',e.note]);
+  download(`Sales ${today()}.csv`,csv(rows));
 }
 function exportExpenses(){
-  const rows=[['Date','Payee','Account','Amount','PaymentMethod','Memo']];
-  for(const e of live().filter(inYear).filter(e=>['purchase','expense','mileage'].includes(e.type)).sort((a,b)=>a.date.localeCompare(b.date)))
-    rows.push([us(e.date),e.type==='mileage'?'(mileage)':e.party,e.type==='purchase'?'Cost of Goods Sold':e.type==='mileage'?'Vehicle mileage':e.category,(e.type==='mileage'?e.miles*S.settings.mileRate:e.amount).toFixed(2),e.method,e.type==='mileage'?`${e.miles} miles. ${e.note}`:e.note]);
-  download(`${repYear} money out.csv`,csv(rows));
+  const rows=[['Date','Payee','Account','Amount','Paid?','Payment method','Note']];
+  for(const e of live().filter(e=>['purchase','expense','mileage'].includes(e.type)).sort((a,b)=>a.date.localeCompare(b.date)))
+    rows.push([usd(e.date),e.type==='mileage'?'(mileage)':e.party,e.type==='purchase'?'Cost of Goods Sold':e.type==='mileage'?'Vehicle mileage':e.category,(e.type==='mileage'?e.miles*S.settings.mileRate:+e.amount||0).toFixed(2),e.type==='purchase'?e.status:'paid',e.method,e.type==='mileage'?`${e.miles} miles. ${e.note||''}`:e.note]);
+  download(`Expenses ${today()}.csv`,csv(rows));
+}
+function exportTodo(){
+  const rows=[['Due','To-do','Status','Priority','Category','Note']];
+  for(const e of ofType('task').sort((a,b)=>String(a.status).localeCompare(String(b.status))*-1||String(a.date||'9').localeCompare(String(b.date||'9'))))
+    rows.push([usd(e.date),e.title||e.party||'',e.status==='done'?'done':'open',prio(e),e.category||'',e.note||'']);
+  download(`To-do ${today()}.csv`,csv(rows));
+}
+function exportContacts(){
+  const rows=[['Name','Type','Contact person','Address','Phone','Email','Website','Visited','Notes']];
+  for(const c of mkLive().sort((a,b)=>String(a.name).localeCompare(String(b.name))))
+    rows.push([c.name,c.stage==='customer'?'Existing':'Potential',c.person,c.address,c.phone,c.email,c.website,c.visited?'Visited':'Not visited',c.note]);
+  download(`Contacts ${today()}.csv`,csv(rows));
 }
 function exportLedger(){
   const rows=[['Date','Type','Name','Description','Account','Money in','Money out','Paid?','Payment method','Paid date','Invoice #','Miles','Note']];
@@ -1087,12 +1118,13 @@ addEventListener('online',()=>syncNow());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 
 /* ---------- contacts: potential and existing customers (the Contacts Google Sheet next to the books) ---------- */
-let mkStage='potential',mkFind='',mk=null;
+let mkStage='potential',mkFind='',mkLetter='',mk=null;
+const mkInitial=c=>{const ch=String(c.name||'').trim().charAt(0).toUpperCase();return /[A-Z]/.test(ch)?ch:'#'};
 const mkLive=()=>(S.contacts||[]).filter(c=>!c.deleted);
 function mkShown(){
   const q=mkFind.trim().toLowerCase();
-  return mkLive().filter(c=>(c.stage==='customer')===(mkStage==='customer')&&(!q||[c.name,c.person,c.address,c.phone,c.email,c.website,c.note].join(' ').toLowerCase().includes(q)))
-    .sort((x,y)=>(x.visited?1:0)-(y.visited?1:0)||String(x.name).localeCompare(String(y.name)));   // still to visit first
+  return mkLive().filter(c=>(c.stage==='customer')===(mkStage==='customer')&&(!mkLetter||mkInitial(c)===mkLetter)&&(!q||[c.name,c.person,c.address,c.phone,c.email,c.website,c.note].join(' ').toLowerCase().includes(q)))
+    .sort((x,y)=>String(x.name).localeCompare(String(y.name)));   // A to Z
 }
 function mkRows(){
   const a=mkShown();
@@ -1106,7 +1138,9 @@ function vMkt(){
   return pageTop('Contacts',`${pot.length} potential · ${pot.filter(c=>!c.visited).length} still to visit · ${cus.length} existing`)+
   `<div class="seg" style="margin-bottom:12px">${[['potential',`Potential (${pot.length})`],['customer',`Existing (${cus.length})`]].map(([k,l])=>`<button class="${mkStage===k?'on':''}" onclick="mkStage='${k}';render()">${l}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px"><input class="in grow" type="search" placeholder="Search name, address, notes" value="${esc(mkFind)}" oninput="mkFind=this.value;mkList()"><button class="btn primary" style="white-space:nowrap" onclick="mkOpen()">+ Add</button></div>
-  <div id="mkList">${mkRows()}</div>`;
+  <div class="az">${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),have=new Set(inList.map(mkInitial));if(mkLetter&&!have.has(mkLetter))mkLetter='';
+    return [['','All'],...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map(l=>[l,l])].map(([k,l])=>`<button class="${mkLetter===k?'on':''}" ${k&&!have.has(k)?'disabled':''} onclick="mkLetter='${k}';render()">${l}</button>`).join('')})()}</div>
+  <div id="mkList">${mkRows()}</div>${exportBtn('exportContacts','contacts')}`;
 }
 function mkOpen(id){
   const c=id&&S.contacts.find(x=>x.id===id);
@@ -1142,7 +1176,7 @@ function mkDelete(){
 }
 
 /* ---------- shell ---------- */
-function go(v){view=v;render();scrollTo(0,0)}
+function go(v){view=v;more={};render();scrollTo(0,0)}
 /* Not connected to the Sheet = locked. Nothing can be entered, so nothing can be lost on a device that is not saving to the Sheet. */
 async function unlock(){
   const v=$('#pw').value.trim();if(!v){toast('Type the passphrase first');return}
