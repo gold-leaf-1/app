@@ -825,7 +825,7 @@ function autoTasks(){
   for(const e of ofType('purchase'))if(e.status==='unpaid')out.push({id:e.id,date:e.date,title:`Pay ${e.party||'the supplier'} ${money(e.amount)}`,sub:`Picked up ${nice(e.date)} · ${Math.round((fromIso(today())-fromIso(e.date))/864e5)} days ago`,kind:'pay'});
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
-function pageTop(t,sub,extra){return `<div class="top"><div><h1>${t}</h1><div class="muted">${sub||''}</div></div><div class="row">${extra||''}${syncPill()}<button class="iconbtn mobileonly" onclick="go('settings')" aria-label="Settings">${ico('settings')}</button><button class="topmic mobileonly" onclick="openRecord()" aria-label="Record something">${ico('mic')}</button></div></div>`}
+function pageTop(t,sub,extra){return `<div class="top"><div><h1>${t}</h1><div class="muted">${sub||''}</div></div><div class="row">${extra||''}${syncPill()}${view==='home'?`<button class="iconbtn mobileonly" onclick="go('settings')" aria-label="Settings">${ico('settings')}</button>`:''}<button class="topmic mobileonly" onclick="openRecord()" aria-label="Record something">${ico('mic')}</button></div></div>`}
 function syncPill(){if(!S.settings.sheetUrl)return'';const p=S.entries.filter(e=>!e.synced).length+(S.contacts||[]).filter(c=>!c.synced).length;
   return `<button class="iconbtn syncbtn ${p?'':'ok'}" onclick="syncNow(true)" aria-label="${p?p+' waiting to sync. Tap to sync now':'Synced. Tap to sync again'}" title="${p?p+' waiting to sync':'Synced'}">${p?(p>99?'99+':p):ico('check')}</button>`}
 
@@ -994,27 +994,21 @@ function vSettings(){
     <label class="f">Invoice: payment terms for unpaid sales</label><input class="in" value="${esc(s.invTerms||'')}" placeholder="Due on receipt" onchange="setS('invTerms',this.value)">
     <label class="f">Invoice: how to pay (Zelle, Venmo, check…)</label><textarea class="in" rows="2" onchange="setS('invPay',this.value)">${esc(s.invPay||'')}</textarea>
     <label class="f">Invoice: closing line</label><input class="in" value="${esc(s.invFooter||'')}" placeholder="Thank you for your business." onchange="setS('invFooter',this.value)">
-    <label class="f">Wholesaler name</label><input class="in" value="${esc(s.wholesaler)}" onchange="setS('wholesaler',this.value)">
     <label class="f">Mileage rate ($ per mile — confirm each year)</label><input class="in" type="number" step="0.005" value="${s.mileRate}" onchange="setS('mileRate',+this.value||0)"></div>
   <div class="card" style="margin-top:12px"><h2>Google Sheet</h2>
     <p class="small muted" style="margin-top:0">${s.sheetUrl?'Connected. Every entry is copied to the Sheet, and changes made in the Sheet come back here.':'Not connected yet — everything is saved on this device only. See “Setup - Google Sheet.md”.'}${s.lastSync?' Last sync: '+new Date(s.lastSync).toLocaleString():''}</p>
-    <label class="f">Web app address</label><input class="in" value="${esc(s.sheetUrl)}" placeholder="https://script.google.com/macros/s/…/exec" onchange="setS('sheetUrl',this.value.trim())">
+    ${HOSTED?'':`<label class="f">Web app address</label><input class="in" value="${esc(s.sheetUrl)}" placeholder="https://script.google.com/macros/s/…/exec" onchange="setS('sheetUrl',this.value.trim())">`}
     <label class="f">Passphrase</label><input class="in" type="password" autocomplete="off" value="${esc(s.token)}" onchange="setS('token',this.value.trim())">
     <div class="row" style="margin-top:12px"><button class="btn primary" onclick="syncNow(true)">Sync now</button></div></div>
   <div class="card" style="margin-top:12px"><h2>Backup</h2>
     <p class="small muted" style="margin-top:0">Once the Sheet is connected, Google makes a dated copy every night on its own. You can also save a copy by hand.</p>
-    <div class="row wrap"><button class="btn" onclick="backup()">Save a backup file</button><label class="btn">Restore from file<input type="file" accept=".json" style="display:none" onchange="restore(this)"></label></div>
-    <div class="row wrap" style="margin-top:10px"><button class="btn sm" onclick="if(confirm('Replace everything on this device with sample data?')){seedDemo();render()}">Load sample data</button><button class="btn sm danger" onclick="clearAll()">Clear everything on this device</button></div></div></div>
+    <div class="row wrap"><button class="btn" onclick="backup()">Save a backup file</button><label class="btn">Restore from file<input type="file" accept=".json" style="display:none" onchange="restore(this)"></label></div></div></div>
   <div><div class="card"><h2>Products and prices</h2><table class="t"><tr><th>Name</th><th>Line</th><th class="r">Retail</th><th class="r">Store</th><th></th></tr>
     ${S.products.map((p,i)=>`<tr><td><input value="${esc(p.name)}" onchange="setP(${i},'name',this.value)"></td><td><select onchange="setP(${i},'line',this.value)"><option ${p.line==='Regular'?'selected':''}>Regular</option><option ${p.line==='Vegan'?'selected':''}>Vegan</option></select></td>
     <td style="width:74px"><input type="number" value="${p.retail}" onchange="setP(${i},'retail',+this.value)"></td><td style="width:74px"><input type="number" value="${p.wholesale}" onchange="setP(${i},'wholesale',+this.value)"></td><td style="width:26px"><button class="close" style="width:26px;height:26px;font-size:13px" onclick="S.products.splice(${i},1);cfg()">✕</button></td></tr>`).join('')}</table>
     <button class="btn sm" style="margin-top:10px" onclick="S.products.push({name:'New product',line:'Regular',retail:0,wholesale:0});cfg()">+ Add product</button></div>
     ${S.settings.supplierUrl?`<div class="card"><h2>Sheet for the supplier</h2><div class="muted" style="margin-bottom:10px">A separate Google Sheet that lists only the pickups from the supplier and whether each is paid. It updates by itself and shows nothing else from the books, so it is the one to share with the supplier.</div><a class="btn sm" href="${esc(S.settings.supplierUrl)}" target="_blank" rel="noopener">Open the supplier sheet</a></div>`:''}
-  <div class="card" style="margin-top:12px"><h2>Customers</h2><table class="t">
-    ${S.customers.map((c,i)=>`<tr><td><input value="${esc(c.name)}" onchange="S.customers[${i}].name=this.value;cfg()"></td><td style="width:130px"><select onchange="S.customers[${i}].type=this.value;cfg()"><option ${c.type==='Store'?'selected':''}>Store</option><option ${c.type==='Individual'?'selected':''}>Individual</option></select></td><td style="width:26px"><button class="close" style="width:26px;height:26px;font-size:13px" onclick="S.customers.splice(${i},1);cfg()">✕</button></td></tr>
-    <tr><td colspan="3" style="padding-top:0"><div class="two"><input placeholder="Email (for invoices)" value="${esc(c.email||'')}" onchange="S.customers[${i}].email=this.value.trim();delete S.customers[${i}].emailHeard;cfg()"><input placeholder="Billing address (for invoices)" value="${esc(c.address||'')}" onchange="S.customers[${i}].address=this.value;cfg()"></div>${c.emailHeard&&c.email?`<div class="heard">This email was heard by Siri. Check the spelling. <a href="#" onclick="delete S.customers[${i}].emailHeard;cfg();return false">It is right</a></div>`:''}</td></tr>`).join('')}</table>
-    <p class="small muted">Stores get the store price, individuals get the retail price. New names are added automatically when she records a sale.</p>
-    <button class="btn sm" onclick="S.customers.push({name:'New customer',type:'Store'});cfg()">+ Add customer</button></div></div></div>`;
+  </div></div>`;
 }
 function setS(k,v){S.settings[k]=v;S.settings.configAt=stamp();save();render()}
 function setP(i,k,v){S.products[i][k]=v;cfg()}
@@ -1078,8 +1072,8 @@ let syncing=false;
 const CFGKEYS=['bizName','wholesaler','mileRate','bizAddress','bizPhone','bizEmail','bizWeb','invTerms','invPay','invFooter'];
 async function syncNow(loud){
   const s=S.settings;if(!s.sheetUrl){if(loud)toast('Add the web app address first');return}
-  if(syncing||!navigator.onLine){if(loud&&!navigator.onLine)toast('No internet — it will sync later');return}
-  syncing=true;
+  if(syncing||!navigator.onLine){if(loud)toast(navigator.onLine?'Sync is already running…':'No internet — it will sync later');return}
+  syncing=true;if(loud)toast('Syncing…');
   try{
     const pending=S.entries.filter(e=>!e.synced),sentAt=pending.map(e=>e.updatedAt),doneSent=S.inboxDone.slice();
     if(!Array.isArray(S.contacts))S.contacts=[];
@@ -1146,7 +1140,23 @@ function mkOpen(id){
   const c=id&&S.contacts.find(x=>x.id===id);
   mk=c?Object.assign({},c):{id:'',stage:mkStage,name:'',person:'',address:'',phone:'',email:'',website:'',visited:false,note:''};
   if(mk.website==null)mk.website='';
+  // An existing customer also has a line in the app's customer list (price level, and the email and address invoices use): kept in step from here.
+  const cu=c&&customer(c.name);
+  mkX={was:c?c.name:'',wasCust:!!(c&&c.stage==='customer'),ctype:cu&&cu.type==='Individual'?'Individual':'Store',heard:!!(cu&&cu.emailHeard&&cu.email),heardOk:false};
   mkForm();
+}
+let mkX={};
+const mkLow=s=>String(s||'').trim().toLowerCase();
+function mkCustomerSync(c){   // c: the contact as saved, or null when it was removed
+  const drop=n=>{S.customers=S.customers.filter(x=>mkLow(x.name)!==mkLow(n))};
+  if(!c||c.stage!=='customer'){if(mkX.wasCust){drop(mkX.was);S.settings.configAt=stamp()}return}
+  let cu=(mkX.was&&S.customers.find(x=>mkLow(x.name)===mkLow(mkX.was)))||S.customers.find(x=>mkLow(x.name)===mkLow(c.name));
+  if(!cu){cu={name:c.name,type:mkX.ctype};S.customers.push(cu)}
+  const before=cu.email||'';
+  cu.name=c.name;cu.type=mkX.ctype;cu.address=c.address;
+  if(!c.email||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email))cu.email=c.email.toLowerCase();
+  if(mkX.heardOk||(cu.email||'')!==before)delete cu.emailHeard;
+  S.settings.configAt=stamp();
 }
 function mkForm(keep){
   const seg=(key,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button type="button" class="${mk[key]===v?'on':''}" onclick="mk.${key}=${JSON.stringify(v).replace(/"/g,'&quot;')};mkForm(true)">${l}</button>`).join('')}</div>`;
@@ -1157,6 +1167,9 @@ function mkForm(keep){
   f('name','Name (business or person)','text','Cedar Market')+f('person','Contact person','text','Who to ask for')+f('address','Address','text','Street, city')+f('phone','Phone','tel','')+f('email','Email','email','')+f('website','Website','url','')+
   `<label class="f">Visited?</label>${seg('visited',[[false,'Not visited'],[true,'Visited']])}
   <label class="f">Type</label>${seg('stage',[['potential','Potential'],['customer','Existing']])}
+  ${mk.stage==='customer'?`<label class="f">Prices for this customer</label><div class="seg">${[['Store','Store price'],['Individual','Retail price']].map(([v,l])=>`<button type="button" class="${mkX.ctype===v?'on':''}" onclick="mkX.ctype='${v}';mkForm(true)">${l}</button>`).join('')}</div>
+  <div class="small muted" style="margin-top:6px">The email and address above are the ones used on this customer's invoices.</div>
+  ${mkX.heard&&!mkX.heardOk?`<div class="heard" style="margin-top:8px">This email was heard by Siri. Check the spelling. <a href="#" onclick="mkX.heardOk=true;mkForm(true);return false">It is right</a></div>`:''}`:''}
   <label class="f">Notes</label><textarea class="in" style="min-height:90px" placeholder="Dropped a sample, who you talked to, when to come back…" oninput="mk.note=this.value">${esc(mk.note)}</textarea>
   <button class="btn primary block" style="margin-top:16px" onclick="mkSave()">Save</button>
   ${mk.id?`<button class="btn danger block" style="margin-top:8px" onclick="mkDelete()">Remove from the list</button>`:''}`,keep);
@@ -1167,11 +1180,13 @@ function mkSave(){
   if(twin){toast(`${twin.name} is already in Contacts (${twin.stage==='customer'?'existing':'potential'})`);return}
   const c=Object.assign({},mk,{name,person:String(mk.person||'').trim(),address:String(mk.address||'').trim(),phone:String(mk.phone||'').trim(),email:String(mk.email||'').trim(),website:String(mk.website||'').trim(),note:String(mk.note||'').trim(),visited:!!mk.visited,id:mk.id||'c-'+uid(),updatedAt:stamp(),synced:false});
   const i=S.contacts.findIndex(x=>x.id===c.id);if(i<0)S.contacts.push(c);else S.contacts[i]=c;
+  mkCustomerSync(c);
   mkStage=c.stage==='customer'?'customer':'potential';mk=null;save();closeSheet();render();toast('Saved');syncNow();
 }
 function mkDelete(){
   if(!confirm(`Remove ${mk.name} from the list?`))return;
   const c=S.contacts.find(x=>x.id===mk.id);if(c){c.deleted=true;c.synced=false;c.updatedAt=stamp()}
+  mkCustomerSync(null);
   mk=null;save();closeSheet();render();syncNow();
 }
 
