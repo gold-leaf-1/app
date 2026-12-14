@@ -129,9 +129,14 @@ table.t input,table.t select{width:100%;border:1px solid var(--line);border-radi
 .syncbtn{color:var(--gold);font-weight:700;font-size:15px}
 .syncbtn.ok{color:var(--green2)}
 .top select.in{min-height:42px;height:42px;padding:6px 10px;border:0;box-shadow:var(--shadow);background:var(--card)}
-.filt{display:flex;align-items:center;gap:10px;margin:0 0 12px}
-.filt span{font-size:14px;color:var(--muted);white-space:nowrap}
-.filt select{flex:1;max-width:340px;min-height:42px;padding:8px 12px}
+.tools{margin:0 0 12px;max-width:560px}
+.tool{display:flex;align-items:center;gap:10px;width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;min-height:46px;padding:0 12px;margin:0 0 8px;color:var(--ink);font-size:15px;text-align:left;cursor:pointer}
+.tool svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.tool .lab{color:var(--muted);white-space:nowrap}
+.tool .go{margin-left:auto;color:var(--muted);font-size:18px}
+.tool select,.tool input{flex:1;min-width:0;border:0;background:none;outline:none;font:inherit;color:var(--ink);min-height:44px;padding:0;-webkit-appearance:none;appearance:none}
+.tool select{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23777' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 2px center;padding-right:20px}
+.tool:focus-within{border-color:var(--green2);box-shadow:0 0 0 3px rgba(63,122,77,.15)}
 .az{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:4px;-webkit-overflow-scrolling:touch}
 .az button{flex:none;min-width:36px;height:36px;padding:0 8px;border:1px solid var(--line);background:var(--card);border-radius:10px;font-weight:600;font-size:14px;color:var(--ink)}
 .az button.on{background:var(--green);border-color:var(--green);color:#fff}
@@ -184,6 +189,7 @@ const ICON={
  todo:'<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4M16 3v4M8.5 14l2.5 2.5 4.5-5"/>',
  out:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
  reports:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+ swap:'<path d="M7 4v15M7 19l-3-3M7 19l3-3M17 20V5M17 5l-3 3M17 5l3 3"/>',funnel:'<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  mkt:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.8c2.1.7 3.5 2.6 3.5 5.2"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.3-1.3L14 3h-4l-.3 2.4a7 7 0 0 0-2.3 1.3l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .9.1 1.3l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.3 1.3L10 21h4l.3-2.4a7 7 0 0 0 2.3-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z"/>',
@@ -623,6 +629,16 @@ document.addEventListener('touchstart',e=>{const el=swEl(e.target);if(el)swStart
 document.addEventListener('touchmove',e=>swMove(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
 document.addEventListener('touchend',swEnd);document.addEventListener('touchcancel',swEnd);
 document.addEventListener('mousedown',e=>{const el=swEl(e.target);if(el)swStart(el,e.clientX,e.clientY)});
+/* Swipe left or right anywhere else on a tab to go to the tab beside it. Not on rows that swipe to delete, the A to Z strip,
+   the calendar, tables or anything she types in, and not while a form is open. */
+let nv=null;
+document.addEventListener('touchstart',e=>{nv=null;const t=e.target;if(e.touches.length!==1||!t.closest||$('#sheet').classList.contains('open'))return;
+  if(t.closest('[data-swipe],.az,.cal,table,input,select,textarea,.seg,#tabs,.swbar'))return;
+  nv={x:e.touches[0].clientX,y:e.touches[0].clientY,at:Date.now()}},{passive:true});
+document.addEventListener('touchend',e=>{if(!nv)return;const s=nv;nv=null;const c=e.changedTouches[0],dx=c.clientX-s.x,dy=c.clientY-s.y;
+  if(Math.abs(dx)<80||Math.abs(dy)>45||Math.abs(dx)<Math.abs(dy)*2.5||Date.now()-s.at>700)return;
+  const order=NAV.slice(0,6).map(x=>x[0]),i=order.indexOf(view);if(i<0)return;const j=i+(dx<0?1:-1);if(j<0||j>=order.length)return;
+  swAt=Date.now();go(order[j])});
 document.addEventListener('mousemove',e=>swMove(e.clientX,e.clientY));document.addEventListener('mouseup',swEnd);
 function finishNote(){const id=draft&&draft.noteId;if(!id)return;S.inboxDone.push(id);S.inbox=S.inbox.filter(n=>n.id!==id);save()}
 function confirmNote(id){const n=S.inbox.find(x=>x.id===id);if(!n)return;draft=parse(String(n.text));draft.noteId=id;const i=(draft.hints||[]).findIndex(h=>h.startsWith('No day heard'));
@@ -814,8 +830,64 @@ function capped(key,rows,empty){
   const open=!!more[key];
   return `<div class="list">${(open?rows:rows.slice(0,5)).join('')}</div>`+(rows.length>5?`<button class="btn sm block" style="margin-top:8px" onclick="more['${key}']=!more['${key}'];render()">${open?'Show fewer':`Show all ${rows.length}`}</button>`:'');
 }
-const filtBy=(cur,opts,js)=>`<label class="filt"><span>Filter by</span><select class="in" onchange="${js}">${opts.map(([k,l])=>`<option value="${esc(k)}" ${cur===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-const exportBtn=(fn,what)=>`<button class="btn block" style="margin-top:20px" onclick="${fn}()">Export ${what}</button>`;
+/* The same three lines at the top of every list tab: import / export, filter by, search. */
+function tools(tab,o){
+  return `<div class="tools"><button class="tool" onclick="openIO('${tab}')">${ico('swap')}<span>${IO[tab].imp===undefined?'Export data':'Import / export data'}</span><span class="go">›</span></button>`+
+  (o.filter?`<label class="tool">${ico('funnel')}<span class="lab">Filter by</span><select onchange="${o.filter[2]}">${o.filter[1].map(([k,l])=>`<option value="${esc(k)}" ${o.filter[0]===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`:'')+
+  (o.search?`<label class="tool">${ico('search')}<input id="${o.search[3]}" type="search" placeholder="${o.search[2]}" value="${esc(o.search[0])}" oninput="${o.search[1]}"></label>`:'')+`</div>`;
+}
+const plusBtn=(js,label)=>`<button class="iconbtn" onclick="${js}" aria-label="${label}" title="${label}">${ico('plus')}</button>`;
+let q={sales:'',out:''};
+function setQ(k,v){q[k]=v;more={};render();const s=$('#q_'+k);if(s){s.focus();try{s.setSelectionRange(v.length,v.length)}catch(e){}}}
+const qHit=(e,k)=>{const s=q[k].trim().toLowerCase();return !s||[e.party,desc(e),e.note,e.category,e.invoiceNo,e.method,e.date,nice(e.date),e.amount].join(' ').toLowerCase().includes(s)};
+/* What "Import / export data" offers on each tab. imp: undefined = export only; a string = why there is nothing to import here. */
+const IO={
+  sales:{what:'sales',fn:'exportSales',imp:'There is nothing to import here. A sale is added by voice or with the + button, so each one is checked before it is saved.'},
+  todo:{what:'to-dos',fn:'exportTodo',imp:'There is nothing to import here. A to-do is added by voice or with the + button.'},
+  out:{what:'expenses',fn:'exportExpenses',imp:'bank'},
+  mkt:{what:'contacts',fn:'exportContacts',imp:'contacts'},
+  reports:{what:'every sale and expense of the year',fn:'exportLedger'}
+};
+let ioMode='export';
+function openIO(tab,mode){
+  const d=IO[tab];if(mode)ioMode=mode;else ioMode='export';if(d.imp===undefined)ioMode='export';
+  const imp=d.imp==='bank'?`<p class="muted" style="margin-top:0">A bank download in QBO format (QFX and OFX files work too). It matches what you recorded, adds the rest, and never adds a line twice. You check every line before anything is saved.</p>
+      <button class="btn primary block" onclick="$('#bankFile').click()">Choose the bank file</button><input type="file" id="bankFile" style="display:none" onchange="bankFile(this)">`
+    :d.imp==='contacts'?`<p class="muted" style="margin-top:0">A .csv file with a <b>Name</b> column. It also reads these columns when they are there: Type, Contact person, Address, Phone, Email, Website, Visited, Notes. Names already in Contacts are skipped. From Excel or Google Sheets, save the list as CSV first.</p>
+      <button class="btn primary block" onclick="$('#csvFile').click()">Choose the .csv file</button><input type="file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="importContacts(this)">`
+    :`<p class="muted" style="margin-top:0">${d.imp||''}</p>`;
+  sheet(head(d.imp===undefined?'Export data':'Import / export data')+
+  (d.imp===undefined?'':`<div class="seg" style="margin:8px 0 14px">${[['export','Export'],['import','Import']].map(([k,l])=>`<button class="${ioMode===k?'on':''}" onclick="openIO('${tab}','${k}')">${l}</button>`).join('')}</div>`)+
+  (ioMode==='export'?`<p class="muted" style="margin-top:${d.imp===undefined?'8px':'0'}">Saves ${tab==='reports'?d.what+' ('+repYear+')':'all your '+d.what} as a .csv file that opens in Excel and Google Sheets.</p>
+    <button class="btn primary block" onclick="${d.fn}();closeSheet()">Export ${tab==='reports'?repYear:d.what}</button>`:imp));
+}
+function parseCsv(text){
+  const rows=[];let row=[],cell='',inQ=false;text=String(text).replace(/^﻿/,'');
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(inQ){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++}else inQ=false}else cell+=ch}
+    else if(ch==='"')inQ=true;else if(ch===','){row.push(cell);cell=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);cell='';rows.push(row);row=[]}
+    else cell+=ch}
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}
+  return rows.filter(r=>r.some(c=>String(c).trim()!==''));
+}
+function importContacts(inp){
+  const f=inp.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{inp.value='';const rows=parseCsv(r.result);if(rows.length<2){toast('That file has no rows to import');return}
+    const hd=rows[0].map(h=>String(h).trim().toLowerCase()),col=(...names)=>{for(const n of names){const i=hd.indexOf(n);if(i>=0)return i}return -1};
+    const iN=col('name','business name','business','company'),iT=col('type'),iP=col('contact person','contact','person'),iA=col('address','street address'),iPh=col('phone','phone number'),iE=col('email'),iW=col('website','web'),iV=col('visited'),iNo=col('notes','note');
+    if(iN<0){toast('That file has no "Name" column');return}
+    const get=(row,i)=>i<0?'':String(row[i]??'').trim(),have=new Set(mkLive().map(c=>mkLow(c.name))),add=[];let skip=0;
+    for(const row of rows.slice(1)){const name=get(row,iN);if(!name)continue;if(have.has(mkLow(name))){skip++;continue}have.add(mkLow(name));
+      add.push({id:'c-'+uid(),stage:/^(existing|customer)$/i.test(get(row,iT))?'customer':'potential',name,person:get(row,iP),address:get(row,iA),phone:get(row,iPh),email:get(row,iE),website:get(row,iW),visited:/^(visited|yes|true)$/i.test(get(row,iV)),note:get(row,iNo),updatedAt:stamp(),synced:false})}
+    if(!add.length){toast(skip?`Nothing new: all ${skip} are already in Contacts`:'No names found in that file');return}
+    if(!confirm(`Add ${add.length} contact${add.length===1?'':'s'}?${skip?` (${skip} already in Contacts, skipped)`:''}`))return;
+    S.contacts.push(...add);save();closeSheet();render();toast(`Added ${add.length} contact${add.length===1?'':'s'}`);syncNow()};
+  r.readAsText(f);
+}
+function openAddOut(){
+  sheet(head('What do you want to add?')+`<div style="display:grid;gap:10px;margin-top:10px">${[['purchase','Baklava you bought'],['expense','An expense'],['mileage','Miles you drove']].map(([k,l])=>`<button class="btn block" onclick="newDraft('${k}')">${l}</button>`).join('')}</div>`);
+}
 const listOf=(a,empty)=>`<div class="list">${a.length?a.map(rowHtml).join(''):`<div class="empty">${empty}</div>`}</div>`;
 const byDateDesc=(a,b)=>b.date.localeCompare(a.date)||String(b.updatedAt).localeCompare(String(a.updatedAt));
 function autoTasks(){
@@ -853,18 +925,17 @@ function vSales(){
   const all=ofType('sale').sort(byDateDesc),custs=[...new Set(all.map(e=>e.party).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
   const tests={all:()=>true,unpaid:e=>e.status==='unpaid',paid:e=>e.status==='paid',inv:e=>e.invoice==='needed'};
   if(!tests[filter]&&!(filter.startsWith('cust:')&&custs.includes(filter.slice(5))))filter='all';
-  const a=all.filter(tests[filter]||(e=>e.party===filter.slice(5))),n=k=>all.filter(tests[k]).length;
-  return pageTop('Sales',`${all.length} deliveries · ${money(sum(all,e=>e.amount))}`)+
-  filtBy(filter,[['all',`All (${all.length})`],['unpaid',`Not paid (${n('unpaid')})`],['paid',`Paid (${n('paid')})`],['inv',`Invoice to send (${n('inv')})`],...custs.map(c=>['cust:'+c,'Customer: '+c])],"filter=this.value;more={};render()")+
-  capped('sales',a.map(rowHtml),'Nothing here.')+exportBtn('exportSales','sales');
+  const a=all.filter(tests[filter]||(e=>e.party===filter.slice(5))).filter(e=>qHit(e,'sales')),n=k=>all.filter(tests[k]).length;
+  return pageTop('Sales',`${all.length} deliveries · ${money(sum(all,e=>e.amount))}`,plusBtn("newDraft('sale')",'Add a sale'))+
+  tools('sales',{filter:[filter,[['all',`All (${all.length})`],['unpaid',`Not paid (${n('unpaid')})`],['paid',`Paid (${n('paid')})`],['inv',`Invoice to send (${n('inv')})`],...custs.map(c=>['cust:'+c,'Customer: '+c])],"filter=this.value;more={};render()"],search:[q.sales,"setQ('sales',this.value)",'Search customer, items, notes','q_sales']})+
+  capped('sales',a.map(rowHtml),'Nothing here.');
 }
 function vOut(){
   const all=live().filter(e=>['purchase','expense','mileage'].includes(e.type)).sort(byDateDesc);
-  const a=outFilter==='all'?all:outFilter==='owed'?all.filter(e=>e.type==='purchase'&&e.status==='unpaid'):all.filter(e=>e.type===outFilter),n=k=>all.filter(e=>e.type===k).length;
-  return pageTop('Expenses','Baklava you bought, expenses, and miles driven')+
-  filtBy(outFilter,[['all',`All (${all.length})`],['purchase',`Baklava bought (${n('purchase')})`],['owed',`Baklava not paid for yet (${all.filter(e=>e.type==='purchase'&&e.status==='unpaid').length})`],['expense',`Expenses (${n('expense')})`],['mileage',`Miles (${n('mileage')})`]],"outFilter=this.value;more={};render()")+
-  `<div class="row" style="margin:2px 0 12px;gap:10px"><button class="btn sm" onclick="$('#bankFile').click()">Import bank file</button><span class="muted small" style="flex:1">A bank download in QBO format. Matches what you recorded, adds the rest, never twice.</span><input type="file" id="bankFile" style="display:none" onchange="bankFile(this)"></div>`+
-  capped('out',a.map(rowHtml),'Nothing here yet.')+exportBtn('exportExpenses','expenses');
+  const a=(outFilter==='all'?all:outFilter==='owed'?all.filter(e=>e.type==='purchase'&&e.status==='unpaid'):all.filter(e=>e.type===outFilter)).filter(e=>qHit(e,'out')),n=k=>all.filter(e=>e.type===k).length;
+  return pageTop('Expenses','Baklava you bought, expenses, and miles driven',plusBtn('openAddOut()','Add an expense'))+
+  tools('out',{filter:[outFilter,[['all',`All (${all.length})`],['purchase',`Baklava bought (${n('purchase')})`],['owed',`Baklava not paid for yet (${all.filter(e=>e.type==='purchase'&&e.status==='unpaid').length})`],['expense',`Expenses (${n('expense')})`],['mileage',`Miles (${n('mileage')})`]],"outFilter=this.value;more={};render()"],search:[q.out,"setQ('out',this.value)",'Search who, what, notes','q_out']})+
+  capped('out',a.map(rowHtml),'Nothing here yet.');
 }
 /* ---------- to-do: priorities, categories, repeating tasks, "hide until", steps, coming-up pop-up
    (the same rules as the Nudge to-do app, stored in the Sheet's To-do tab) ---------- */
@@ -935,8 +1006,7 @@ function vTodo(){
     done=ofType('task').filter(e=>e.status==='done'&&todoHit(e)).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))),auto=autoTasks(),cats=catNames();
   let h=pageTop('To-do',`${open.length+auto.length} open`,`<button class="iconbtn" onclick="newDraft('task')" aria-label="Add a to-do" title="Add a to-do">${ico('plus')}</button>`)+
   `<div class="seg" style="max-width:280px;margin-bottom:12px">${[['list','List'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>
-  <input class="in" id="tq" type="search" placeholder="Search your to-dos" value="${esc(todoQuery)}" oninput="todoSearch(this.value)" style="margin-bottom:10px">
-  ${filtBy(todoCat,[['all','All'],...cats.map(c=>[c,c])],"todoCat=this.value;more={};render()")}`;
+  ${tools('todo',{filter:[todoCat,[['all','All'],...cats.map(c=>[c,c])],"todoCat=this.value;more={};render()"],search:[todoQuery,'todoSearch(this.value)','Search your to-dos','tq']})}`;
   if(todoMode==='list'){
     h+=`<div class="two"><div><h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3>${capped('todo',open.map(e=>taskRow(e,true)),'Nothing on your list.')}
     ${later.length?`<h3><a href="#" onclick="showLater=!showLater;render();return false" style="color:inherit;text-decoration:none">${showLater?'▾':'▸'} Hidden until later (${later.length})</a></h3>${showLater?`<div class="list">${later.map(e=>taskRow(e)).join('')}</div>`:''}`:''}
@@ -955,7 +1025,7 @@ function vTodo(){
     <div class="small muted" style="margin-top:10px">Each dot is a to-do in its priority colour: ${dot(PCOL[1])} 1 &nbsp;${dot(PCOL[2])} 2 &nbsp;${dot(PCOL[3])} 3 &nbsp;${dot(PCOL[4])} 4 &nbsp;·&nbsp; ${dot('var(--green2)')} delivery &nbsp;${dot('var(--red)')} payment due${lateN?`<br>${lateN} to-do${lateN===1?' is':'s are'} past due: those days have a red number.`:''}</div></div>
     <div><h3 style="margin-top:0">${fromIso(calDay).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h3><div class="list">${dayItems.join('')||'<div class="empty">Nothing on this day.</div>'}</div></div></div>`;
   }
-  return h+exportBtn('exportTodo','to-dos');
+  return h;
 }
 
 function pnl(y){
@@ -972,7 +1042,7 @@ function vReports(){
   const P=pnl(repYear),years=[...new Set([new Date().getFullYear(),...live().map(e=>+e.date.slice(0,4))])].sort((a,b)=>b-a);
   const r=(l,v,c)=>`<tr class="${c||''}"><td>${l}</td><td class="r">${money(v)}</td></tr>`;
   const bars=o=>{const mx=Math.max(1,...Object.values(o));return Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin-bottom:10px"><div class="row"><span class="grow">${esc(k)}</span><b class="num">${money(v)}</b></div><div class="bar"><i style="width:${v/mx*100}%"></i></div></div>`).join('')||'<div class="muted">Nothing yet.</div>'};
-  return pageTop('Reports','For you and for the accountant',`<select class="in" style="width:auto;min-height:40px;padding:8px" onchange="repYear=+this.value;render()">${years.map(y=>`<option ${y===repYear?'selected':''}>${y}</option>`).join('')}</select>`)+
+  return pageTop('Reports','For you and for the accountant',`<select class="in" style="width:auto;min-height:40px;padding:8px" onchange="repYear=+this.value;render()">${years.map(y=>`<option ${y===repYear?'selected':''}>${y}</option>`).join('')}</select>`)+tools('reports',{})+
   `<div class="two"><div class="card"><h2>Profit and loss · ${repYear}</h2><table class="t">
     ${r('Sales — regular line',P.lines.Regular)}${r('Sales — vegan line',P.lines.Vegan)}${P.lines.Other?r('Sales — other',P.lines.Other):''}${r('Total sales',P.sales,'tot')}
     ${r('Baklava bought (cost of goods)',-P.cogs)}${r('Gross profit',P.sales-P.cogs,'tot')}
@@ -981,7 +1051,7 @@ function vReports(){
     <p class="small muted" style="margin-bottom:0">Collected so far ${money(P.collected)} · still owed ${money(P.owed)}. Estimate only — the accountant decides the final treatment (unsold stock, mileage method, cash vs. accrual).</p></div>
   <div><div class="card"><h2>How customers paid</h2>${bars(P.methods)}</div>
   <div class="card" style="margin-top:12px"><h2>Sales by customer</h2>${bars(P.cust)}</div></div></div>
-  ${exportBtn('exportLedger',`${repYear}: every sale and expense`)}`;
+  `;
 }
 function vSettings(){
   const s=S.settings;
@@ -1129,12 +1199,12 @@ function mkRows(){
 function mkList(){const l=$('#mkList');if(l)l.innerHTML=mkRows()}
 function vMkt(){
   const all=mkLive(),pot=all.filter(c=>c.stage!=='customer'),cus=all.filter(c=>c.stage==='customer');
-  return pageTop('Contacts',`${pot.length} potential · ${pot.filter(c=>!c.visited).length} still to visit · ${cus.length} existing`)+
+  return pageTop('Contacts',`${pot.length} potential · ${pot.filter(c=>!c.visited).length} still to visit · ${cus.length} existing`,plusBtn('mkOpen()','Add a contact'))+
   `<div class="seg" style="margin-bottom:12px">${[['potential',`Potential (${pot.length})`],['customer',`Existing (${cus.length})`]].map(([k,l])=>`<button class="${mkStage===k?'on':''}" onclick="mkStage='${k}';render()">${l}</button>`).join('')}</div>
-  <div class="row" style="margin-bottom:12px"><input class="in grow" type="search" placeholder="Search name, address, notes" value="${esc(mkFind)}" oninput="mkFind=this.value;mkList()"><button class="btn primary" style="white-space:nowrap" onclick="mkOpen()">+ Add</button></div>
+  ${tools('mkt',{search:[mkFind,'mkFind=this.value;mkList()','Search name, address, notes','q_mkt']})}
   <div class="az">${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),have=new Set(inList.map(mkInitial));if(mkLetter&&!have.has(mkLetter))mkLetter='';
     return [['','All'],...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map(l=>[l,l])].map(([k,l])=>`<button class="${mkLetter===k?'on':''}" ${k&&!have.has(k)?'disabled':''} onclick="mkLetter='${k}';render()">${l}</button>`).join('')})()}</div>
-  <div id="mkList">${mkRows()}</div>${exportBtn('exportContacts','contacts')}`;
+  <div id="mkList">${mkRows()}</div>`;
 }
 function mkOpen(id){
   const c=id&&S.contacts.find(x=>x.id===id);
