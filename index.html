@@ -902,7 +902,12 @@ function mkWho(c){
 const MK_WHO={head:'Head office',owner:'Owner of several locations',shop:'This shop'};
 const mkCovered=c=>!c.visited&&mkWho(c)!=='shop'&&mkGroup(c).some(x=>x.visited);   // not visited itself, but a sister location was
 const mkWhoLine=c=>{const w=mkWho(c),g=mkGroup(c).length;return w==='shop'?'':`Decides: ${w==='head'?'head office':'the owner'}${g>1?`, ${g} locations on the list`:''}${mkCovered(c)?' · another location was already visited':''}`};
-const F_MKT=[['visited','Visited',c=>c.visited?'yes':'no',v=>v==='yes'?'Visited':'Not visited'],['who','Who decides',mkWho,v=>MK_WHO[v]],['county','County',mkCounty],
+/* The buyer (name, phone, email) is the person who decides. Where one owner or head office decides for several locations, the buyer
+   saved on one of them is saved on all, and a location that has none yet shows the one a sister location has. */
+const mkHasBuyer=c=>!!(c.person||c.buyerPhone||c.buyerEmail);
+const mkBuyer=c=>mkHasBuyer(c)||mkWho(c)==='shop'?c:mkGroup(c).find(mkHasBuyer)||c;
+const F_MKT=[['visited','Visited',c=>c.visited?'yes':'no',v=>v==='yes'?'Visited':'Not visited'],['who','Who decides',mkWho,v=>MK_WHO[v]],
+  ['buyer','Buyer info',c=>mkHasBuyer(mkBuyer(c))?'yes':'no',v=>v==='yes'?'Buyer known':'No buyer yet'],['county','County',mkCounty],
   ['has','Details',c=>c.phone||c.email?'yes':'no',v=>v==='yes'?'Has a phone or email':'No phone or email']];
 const plusBtn=(js,label)=>`<button class="iconbtn" onclick="${js}" aria-label="${label}" title="${label}">${ico('plus')}</button>`;
 let q={sales:'',out:''};
@@ -921,7 +926,7 @@ function openIO(tab,mode){
   const d=IO[tab];if(mode)ioMode=mode;else ioMode='export';if(d.imp===undefined)ioMode='export';
   const imp=d.imp==='bank'?`<p class="muted" style="margin-top:0">A bank download in QBO format (QFX and OFX files work too). It matches what you recorded, adds the rest, and never adds a line twice. You check every line before anything is saved.</p>
       <button class="btn primary block" onclick="$('#bankFile').click()">Choose the bank file</button><input type="file" id="bankFile" style="display:none" onchange="bankFile(this)">`
-    :d.imp==='contacts'?`<p class="muted" style="margin-top:0">A .csv file with a <b>Name</b> column. It also reads these columns when they are there: Type, Contact person, Address, Phone, Email, Website, Visited, Notes. Names already in Contacts are skipped. From Excel or Google Sheets, save the list as CSV first.</p>
+    :d.imp==='contacts'?`<p class="muted" style="margin-top:0">A .csv file with a <b>Name</b> column. It also reads these columns when they are there: Type, Buyer name, Address, Phone, Email, Website, Visited, Notes, Buyer phone, Buyer email. Names already in Contacts are skipped. From Excel or Google Sheets, save the list as CSV first.</p>
       <button class="btn primary block" onclick="$('#csvFile').click()">Choose the .csv file</button><input type="file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="importContacts(this)">`
     :`<p class="muted" style="margin-top:0">${d.imp||''}</p>`;
   sheet(head(d.imp===undefined?'Export data':'Import / export data')+
@@ -943,11 +948,11 @@ function importContacts(inp){
   const f=inp.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{inp.value='';const rows=parseCsv(r.result);if(rows.length<2){toast('That file has no rows to import');return}
     const hd=rows[0].map(h=>String(h).trim().toLowerCase()),col=(...names)=>{for(const n of names){const i=hd.indexOf(n);if(i>=0)return i}return -1};
-    const iN=col('name','business name','business','company'),iT=col('type'),iP=col('contact person','contact','person'),iA=col('address','street address'),iPh=col('phone','phone number'),iE=col('email'),iW=col('website','web'),iV=col('visited'),iNo=col('notes','note');
+    const iN=col('name','business name','business','company'),iT=col('type'),iP=col('buyer name','buyer','contact person','contact','person'),iA=col('address','street address'),iPh=col('phone','phone number'),iE=col('email'),iW=col('website','web'),iV=col('visited'),iNo=col('notes','note'),iBP=col('buyer phone'),iBE=col('buyer email');
     if(iN<0){toast('That file has no "Name" column');return}
     const get=(row,i)=>i<0?'':String(row[i]??'').trim(),have=new Set(mkLive().map(c=>mkLow(c.name))),add=[];let skip=0;
     for(const row of rows.slice(1)){const name=get(row,iN);if(!name)continue;if(have.has(mkLow(name))){skip++;continue}have.add(mkLow(name));
-      add.push({id:'c-'+uid(),stage:/^(existing|customer)$/i.test(get(row,iT))?'customer':'potential',name,person:get(row,iP),address:get(row,iA),phone:get(row,iPh),email:get(row,iE),website:get(row,iW),visited:/^(visited|yes|true)$/i.test(get(row,iV)),note:get(row,iNo),updatedAt:stamp(),synced:false})}
+      add.push({id:'c-'+uid(),stage:/^(existing|customer)$/i.test(get(row,iT))?'customer':'potential',name,person:get(row,iP),address:get(row,iA),phone:get(row,iPh),email:get(row,iE),website:get(row,iW),visited:/^(visited|yes|true)$/i.test(get(row,iV)),note:get(row,iNo),buyerPhone:get(row,iBP),buyerEmail:get(row,iBE),updatedAt:stamp(),synced:false})}
     if(!add.length){toast(skip?`Nothing new: all ${skip} are already in Contacts`:'No names found in that file');return}
     if(!confirm(`Add ${add.length} contact${add.length===1?'':'s'}?${skip?` (${skip} already in Contacts, skipped)`:''}`))return;
     S.contacts.push(...add);save();closeSheet();render();toast(`Added ${add.length} contact${add.length===1?'':'s'}`);syncNow()};
@@ -1181,9 +1186,9 @@ function exportTodo(){
   download(`To-do ${today()}.csv`,csv(rows));
 }
 function exportContacts(){
-  const rows=[['Name','Type','Contact person','Address','Phone','Email','Website','Visited','Notes']];
+  const rows=[['Name','Type','Buyer name','Address','Phone','Email','Website','Visited','Notes','Buyer phone','Buyer email']];
   for(const c of mkLive().sort((a,b)=>String(a.name).localeCompare(String(b.name))))
-    rows.push([c.name,c.stage==='customer'?'Existing':'Potential',c.person,c.address,c.phone,c.email,c.website,c.visited?'Visited':'Not visited',c.note]);
+    rows.push([c.name,c.stage==='customer'?'Existing':'Potential',c.person,c.address,c.phone,c.email,c.website,c.visited?'Visited':'Not visited',c.note,c.buyerPhone||'',c.buyerEmail||'']);
   download(`Contacts ${today()}.csv`,csv(rows));
 }
 function exportLedger(){
@@ -1256,14 +1261,14 @@ const mkInitial=c=>{const ch=String(c.name||'').trim().charAt(0).toUpperCase();r
 const mkLive=()=>(S.contacts||[]).filter(c=>!c.deleted);
 function mkShown(){
   const q=mkFind.trim().toLowerCase();
-  return mkLive().filter(c=>(c.stage==='customer')===(mkStage==='customer')&&(!mkLetter||mkInitial(c)===mkLetter)&&facetTest(FS.mkt,F_MKT)(c)&&(!q||[c.name,c.person,c.address,c.phone,c.email,c.website,c.note].join(' ').toLowerCase().includes(q)))
+  return mkLive().filter(c=>(c.stage==='customer')===(mkStage==='customer')&&(!mkLetter||mkInitial(c)===mkLetter)&&facetTest(FS.mkt,F_MKT)(c)&&(!q||[c.name,c.person,c.address,c.phone,c.email,c.website,c.note,c.buyerPhone,c.buyerEmail].join(' ').toLowerCase().includes(q)))
     .sort((x,y)=>String(x.name).localeCompare(String(y.name)));   // A to Z
 }
 function mkRows(){
   const a=mkShown();
   return `<div class="list">${a.length?a.map(c=>`<div class="item" role="button" tabindex="0" onclick="mkOpen('${c.id}')" onkeydown="if(event.key==='Enter')mkOpen('${c.id}')"><div class="mid"><div class="t">${esc(c.name)}</div>
     ${c.address?`<div class="s"><a class="addr" target="_blank" rel="noopener" href="${esc(mkDrive(c))}" onclick="event.stopPropagation()">${esc(c.address)}</a>${mkMe&&mkHas(c)?' · '+mkMiles(c):''}</div>`:''}
-    ${[c.person,c.phone].filter(Boolean).length?`<div class="s">${esc([c.person,c.phone].filter(Boolean).join(' · '))}</div>`:c.address?'':`<div class="s">${esc(c.email||'No details yet')}</div>`}${c.note?`<div class="s">${esc(c.note)}</div>`:''}</div>
+    ${[mkBuyer(c).person,c.phone].filter(Boolean).length?`<div class="s">${esc([mkBuyer(c).person,c.phone].filter(Boolean).join(' · '))}</div>`:c.address?'':`<div class="s">${esc(c.email||'No details yet')}</div>`}${c.note?`<div class="s">${esc(c.note)}</div>`:''}</div>
     <span class="badge ${c.visited?'b-paid':'b-unpaid'}">${c.visited?'Visited':'Not visited'}</span></div>`).join(''):`<div class="empty">${mkFind?'Nothing matches.':mkStage==='customer'?'No existing customers on the list yet.':'No potential customers yet. Tap Add, or tell Siri.'}</div>`}</div>`;
 }
 function mkList(){const l=$('#mkList');if(l)l.innerHTML=mkRows();if(mkView==='map'){const n=$('#mkNote');if(n)n.textContent=mkMapNote();mkMapDraw()}}
@@ -1311,7 +1316,7 @@ function mkMapDraw(fit){
 }
 function mkPin(id){
   const c=S.contacts.find(x=>x.id===id);if(!c)return'';
-  return `<div class="pin"><b>${esc(c.name)}</b><div class="s">${esc(c.address)}${mkMe?'<br>'+mkMiles(c):''}${mkWhoLine(c)?'<br>'+esc(mkWhoLine(c)):''}</div><div class="row">
+  return `<div class="pin"><b>${esc(c.name)}</b><div class="s">${esc(c.address)}${mkMe?'<br>'+mkMiles(c):''}${mkWhoLine(c)?'<br>'+esc(mkWhoLine(c)):''}${mkHasBuyer(mkBuyer(c))?'<br>Buyer: '+esc([mkBuyer(c).person,mkBuyer(c).buyerPhone,mkBuyer(c).buyerEmail].filter(Boolean).join(' · ')):''}</div><div class="row">
     <a class="btn sm primary" style="color:#fff" target="_blank" rel="noopener" href="${esc(mkDrive(c))}">Drive there</a>
     <button class="btn sm" onclick="mkVisit('${c.id}')">${c.visited?'Mark not visited':'Mark visited'}</button>
     <button class="btn sm" onclick="mkOpen('${c.id}')">Details</button></div></div>`;
@@ -1362,9 +1367,11 @@ function mkOpen(id){
   const c=id&&S.contacts.find(x=>x.id===id);
   mk=c?Object.assign({},c):{id:'',stage:mkStage,name:'',person:'',address:'',phone:'',email:'',website:'',visited:false,note:''};
   if(mk.website==null)mk.website='';
+  if(mk.buyerPhone==null)mk.buyerPhone='';if(mk.buyerEmail==null)mk.buyerEmail='';
+  const by=c&&mkBuyer(c);if(by&&by!==c){mk.person=by.person||'';mk.buyerPhone=by.buyerPhone||'';mk.buyerEmail=by.buyerEmail||''}   // the group's buyer
   // An existing customer also has a line in the app's customer list (price level, and the email and address invoices use): kept in step from here.
   const cu=c&&customer(c.name);
-  mkX={was:c?c.name:'',wasCust:!!(c&&c.stage==='customer'),ctype:cu&&cu.type==='Individual'?'Individual':'Store',heard:!!(cu&&cu.emailHeard&&cu.email),heardOk:false};
+  mkX={was:c?c.name:'',wasCust:!!(c&&c.stage==='customer'),ctype:cu&&cu.type==='Individual'?'Individual':'Store',heard:!!(cu&&cu.emailHeard&&cu.email),heardOk:false,buyerOpen:false};
   mkForm();
 }
 let mkX={};
@@ -1383,11 +1390,15 @@ function mkCustomerSync(c){   // c: the contact as saved, or null when it was re
 function mkForm(keep){
   const seg=(key,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button type="button" class="${mk[key]===v?'on':''}" onclick="mk.${key}=${JSON.stringify(v).replace(/"/g,'&quot;')};mkForm(true)">${l}</button>`).join('')}</div>`;
   const f=(key,label,type,ph)=>`<label class="f">${label}</label><input class="in" type="${type}" value="${esc(mk[key])}" placeholder="${ph||''}" oninput="mk.${key}=this.value" ${type==='email'?'autocapitalize="off" autocorrect="off" spellcheck="false"':''}>`;
-  const links=[mk.phone&&`<a class="btn sm" href="tel:${esc(mk.phone.replace(/[^\d+]/g,''))}">Call</a>`,mk.email&&`<a class="btn sm" href="mailto:${esc(mk.email)}">Email</a>`,/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(mk.website||'')&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(mk.website)?mk.website:'https://'+mk.website)}">Website</a>`,mk.address&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(mkDrive(mk))}">Drive there</a>`].filter(Boolean).join('');
+  const links=[mk.phone&&`<a class="btn sm" href="tel:${esc(mk.phone.replace(/[^\d+]/g,''))}">Call</a>`,mk.email&&`<a class="btn sm" href="mailto:${esc(mk.email)}">Email</a>`,/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(mk.website||'')&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(mk.website)?mk.website:'https://'+mk.website)}">Website</a>`,mk.address&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(mkDrive(mk))}">Drive there</a>`,mk.buyerPhone&&`<a class="btn sm" href="tel:${esc(mk.buyerPhone.replace(/[^\d+]/g,''))}">Call buyer</a>`,mk.buyerEmail&&`<a class="btn sm" href="mailto:${esc(mk.buyerEmail)}">Email buyer</a>`].filter(Boolean).join('');
   sheet(head(mk.id?'Edit contact':'Add a contact')+
   (links?`<div class="row" style="flex-wrap:wrap;margin-top:8px">${links}</div>`:'')+
   (mk.id&&mkWhoLine(mk)?`<div class="small muted" style="margin-top:8px">${esc(mkWhoLine(mk))}</div>`:'')+
-  f('name','Name (business or person)','text','Cedar Market')+f('person','Contact person','text','Who to ask for')+f('address','Address','text','Street, city')+f('phone','Phone','tel','')+f('email','Email','email','')+f('website','Website','url','')+
+  f('name','Name (business or person)','text','Cedar Market')+f('address','Address','text','Street, city')+f('phone','Phone','tel','')+f('email','Email','email','')+f('website','Website','url','')+
+  (()=>{const b=[mk.person,mk.buyerPhone,mk.buyerEmail].filter(Boolean),g=mk.id?mkGroup(mk).length:1,shared=g>1&&mkWho(mk)!=='shop';
+    return `<button type="button" class="tool" style="margin-top:14px;width:100%" aria-expanded="${!!mkX.buyerOpen}" onclick="mkX.buyerOpen=!mkX.buyerOpen;mkForm(true)">${ico('mkt')}<span class="lab">Buyer info</span><span style="flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">${esc(b.join(' · ')||'Add name, phone, email')}</span><span class="go">${mkX.buyerOpen?'⌄':'›'}</span></button>`+
+    (mkX.buyerOpen?`<div style="padding-left:12px;border-left:3px solid var(--line);margin-top:2px">`+f('person','Buyer name','text','Who decides what goes on the shelf')+f('buyerPhone','Buyer phone','tel','')+f('buyerEmail','Buyer email','email','')+
+      (shared?`<div class="small muted" style="margin-top:6px">Saved for all ${g} locations of this group.</div>`:'')+`</div>`:'')})()+
   `<label class="f">Visited?</label>${seg('visited',[[false,'Not visited'],[true,'Visited']])}
   <label class="f">Type</label>${seg('stage',[['potential','Potential'],['customer','Existing']])}
   ${mk.stage==='customer'?`<label class="f">Prices for this customer</label><div class="seg">${[['Store','Store price'],['Individual','Retail price']].map(([v,l])=>`<button type="button" class="${mkX.ctype===v?'on':''}" onclick="mkX.ctype='${v}';mkForm(true)">${l}</button>`).join('')}</div>
@@ -1401,10 +1412,14 @@ function mkSave(){
   const name=String(mk.name||'').trim();if(!name){toast('Type a name first');return}
   const twin=mkLive().find(c=>c.id!==mk.id&&String(c.name).trim().toLowerCase()===name.toLowerCase());
   if(twin){toast(`${twin.name} is already in Contacts (${twin.stage==='customer'?'existing':'potential'})`);return}
-  const c=Object.assign({},mk,{name,person:String(mk.person||'').trim(),address:String(mk.address||'').trim(),phone:String(mk.phone||'').trim(),email:String(mk.email||'').trim(),website:String(mk.website||'').trim(),note:String(mk.note||'').trim(),visited:!!mk.visited,id:mk.id||'c-'+uid(),updatedAt:stamp(),synced:false});
+  const c=Object.assign({},mk,{name,person:String(mk.person||'').trim(),address:String(mk.address||'').trim(),phone:String(mk.phone||'').trim(),email:String(mk.email||'').trim(),website:String(mk.website||'').trim(),note:String(mk.note||'').trim(),buyerPhone:String(mk.buyerPhone||'').trim(),buyerEmail:String(mk.buyerEmail||'').trim(),visited:!!mk.visited,id:mk.id||'c-'+uid(),updatedAt:stamp(),synced:false});
   const i=S.contacts.findIndex(x=>x.id===c.id);
   if(i>=0&&String(S.contacts[i].address||'').trim()!==c.address){delete c.lat;delete c.lng}
   if(i<0)S.contacts.push(c);else S.contacts[i]=c;
+  mkG=null;
+  if(mkWho(c)!=='shop')mkGroup(c).forEach(x=>{   // one buyer for the whole group
+    if(x.id===c.id||(x.person===c.person&&(x.buyerPhone||'')===c.buyerPhone&&(x.buyerEmail||'')===c.buyerEmail))return;
+    x.person=c.person;x.buyerPhone=c.buyerPhone;x.buyerEmail=c.buyerEmail;x.updatedAt=c.updatedAt;x.synced=false});
   mkCustomerSync(c);
   mkStage=c.stage==='customer'?'customer':'potential';mk=null;save();closeSheet();render();toast('Saved');syncNow();
 }
