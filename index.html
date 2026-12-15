@@ -71,7 +71,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 div.item{cursor:pointer}
 #mkMap{height:70vh;min-height:320px;max-width:900px;border-radius:14px;border:1px solid var(--line);overflow:hidden;position:relative;z-index:0;background:#e9e4d8}
 .mapbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;max-width:900px}
-.mapkey{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-left:auto}
+.mapkey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted);margin-left:auto}
 .mapkey i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .pin b{display:block;font-size:15px;margin-bottom:2px}.pin .s{font-size:13px;color:#737a6c;margin-bottom:8px}.pin .row{display:flex;flex-wrap:wrap;gap:6px}
 .pin a.btn,.pin button.btn{color:inherit;text-decoration:none}
@@ -881,7 +881,28 @@ const F_TODO=[['cat','Category',e=>taskCat(e)],['pri','Priority',e=>e.status==='
   ['due','Due',dueKind,v=>({1:'Overdue',2:'Today',3:'Next 7 days',4:'Later',5:'No date'})[v]],
   ['rep','Repeats',e=>+e.repeat?'yes':'no',v=>v==='yes'?'Repeating':'One time']];
 const mkCounty=c=>(String(c.note||'').match(/([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)* County)/)||[])[1]||'';
-const F_MKT=[['visited','Visited',c=>c.visited?'yes':'no',v=>v==='yes'?'Visited':'Not visited'],['county','County',mkCounty],
+/* Who decides whether a place stocks the baklava. Worked out from the names: places that share a name (apart from the location in
+   brackets or after a dash) are one group, where the owner decides for all; the big chains below decide at head office; everything
+   else decides in the shop. Typing "Decides: head office", "Decides: owner" or "Decides: this shop" in a contact's notes overrides it. */
+const MK_CHAINS=[[/veggie grill/i,'Veggie Grill','head'],[/plant power/i,'Plant Power Fast Food','head'],[/native foods/i,'Native Foods','head'],
+  [/^besties\b/i,'BESTIES','owner'],[/caf[eé] gratitude|gracias madre/i,'Café Gratitude and Gracias Madre','owner'],[/^(kindred|throne room)$/i,'Kindred and Throne Room','owner']];
+const mkChain=c=>MK_CHAINS.find(x=>x[0].test(String(c.name||'').trim()));
+const mkBase=c=>{const k=mkChain(c);return k?k[1]:String(c.name||'').trim().replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+[-–]\s+[^-–]+$/,'').trim()};
+let mkG=null;   // the groups, worked out once per screen draw
+function mkGroup(c){
+  if(!mkG){mkG=new Map();(S.contacts||[]).filter(x=>!x.deleted).forEach(x=>{const b=mkBase(x).toLowerCase();if(!mkG.has(b))mkG.set(b,[]);mkG.get(b).push(x)})}
+  return mkG.get(mkBase(c).toLowerCase())||[c];
+}
+function mkWho(c){
+  const m=String(c.note||'').match(/Decides:\s*(head office|owner|this shop)/i);
+  if(m)return {'head office':'head','owner':'owner','this shop':'shop'}[m[1].toLowerCase()];
+  const k=mkChain(c);
+  return k&&k[2]==='head'?'head':k||mkGroup(c).length>1?'owner':'shop';
+}
+const MK_WHO={head:'Head office',owner:'Owner of several locations',shop:'This shop'};
+const mkCovered=c=>!c.visited&&mkWho(c)!=='shop'&&mkGroup(c).some(x=>x.visited);   // not visited itself, but a sister location was
+const mkWhoLine=c=>{const w=mkWho(c),g=mkGroup(c).length;return w==='shop'?'':`Decides: ${w==='head'?'head office':'the owner'}${g>1?`, ${g} locations on the list`:''}${mkCovered(c)?' · another location was already visited':''}`};
+const F_MKT=[['visited','Visited',c=>c.visited?'yes':'no',v=>v==='yes'?'Visited':'Not visited'],['who','Who decides',mkWho,v=>MK_WHO[v]],['county','County',mkCounty],
   ['has','Details',c=>c.phone||c.email?'yes':'no',v=>v==='yes'?'Has a phone or email':'No phone or email']];
 const plusBtn=(js,label)=>`<button class="iconbtn" onclick="${js}" aria-label="${label}" title="${label}">${ico('plus')}</button>`;
 let q={sales:'',out:''};
@@ -1248,7 +1269,7 @@ function mkRows(){
 function mkList(){const l=$('#mkList');if(l)l.innerHTML=mkRows();if(mkView==='map'){const n=$('#mkNote');if(n)n.textContent=mkMapNote();mkMapDraw()}}
 /* ----- the map: a dot for every contact the Sheet could place (red = not visited, green = visited), and a blue dot for this phone ----- */
 let mkView='list',mkMap=null,mkDots=null,mkMeDot=null,mkMe=null,mkPos=null;
-const MK_RED='#d0402b',MK_GREEN='#2e9e5b',MK_BLUE='#2f6fe0';
+const MK_RED='#d0402b',MK_GREEN='#2e9e5b',MK_BLUE='#2f6fe0',MK_AMBER='#e8a21c';
 const mkHas=c=>typeof c.lat==='number'&&typeof c.lng==='number'&&isFinite(c.lat)&&isFinite(c.lng);
 const mkDrive=c=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(/\d/.test(c.address||'')?c.address:[c.name,c.address].filter(Boolean).join(', '));
 function mkMiles(c){
@@ -1280,7 +1301,7 @@ function mkMapDraw(fit){
     }
     mkDots.clearLayers();mkMap.invalidateSize();
     const pts=mkShown().filter(mkHas);
-    pts.forEach(c=>L.circleMarker([c.lat,c.lng],{radius:9,color:'#fff',weight:2,fillColor:c.visited?MK_GREEN:MK_RED,fillOpacity:1}).addTo(mkDots)
+    pts.forEach(c=>L.circleMarker([c.lat,c.lng],{radius:9,color:'#fff',weight:2,fillColor:c.visited?MK_GREEN:mkCovered(c)?MK_AMBER:MK_RED,fillOpacity:1}).addTo(mkDots)
       .bindPopup(()=>mkPin(c.id),{minWidth:210,maxWidth:260}));
     if(fresh&&mkPos&&!fit)mkMap.setView(mkPos.c,mkPos.z);
     else if(fresh||fit){if(pts.length)mkMap.fitBounds(L.latLngBounds(pts.map(c=>[c.lat,c.lng])).pad(0.12),{maxZoom:15});else mkMap.setView(mkMe||[32.85,-117.15],mkMe?12:9)}
@@ -1289,7 +1310,7 @@ function mkMapDraw(fit){
 }
 function mkPin(id){
   const c=S.contacts.find(x=>x.id===id);if(!c)return'';
-  return `<div class="pin"><b>${esc(c.name)}</b><div class="s">${esc(c.address)}${mkMe?'<br>'+mkMiles(c):''}</div><div class="row">
+  return `<div class="pin"><b>${esc(c.name)}</b><div class="s">${esc(c.address)}${mkMe?'<br>'+mkMiles(c):''}${mkWhoLine(c)?'<br>'+esc(mkWhoLine(c)):''}</div><div class="row">
     <a class="btn sm primary" style="color:#fff" target="_blank" rel="noopener" href="${esc(mkDrive(c))}">Drive there</a>
     <button class="btn sm" onclick="mkVisit('${c.id}')">${c.visited?'Mark not visited':'Mark visited'}</button>
     <button class="btn sm" onclick="mkOpen('${c.id}')">Details</button></div></div>`;
@@ -1321,7 +1342,7 @@ function vMkt(){
     return tools('mkt',{filter:groups,search:[mkFind,'mkFind=this.value;mkList()','Search name, address, notes','q_mkt']})})()}
   <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['map','Map']].map(([k,l])=>`<button class="${mkView===k?'on':''}" onclick="mkView='${k}';${k==='map'?"mkLetter='';":''}render()">${l}</button>`).join('')}</div>
   ${mkView==='map'?`<div class="mapbar"><button class="btn sm" onclick="mkLocate()">Where am I</button><button class="btn sm" onclick="mkMapDraw(true)">Show all</button>
-    <div class="mapkey"><span><i style="background:${MK_RED}"></i>Not visited</span><span><i style="background:${MK_GREEN}"></i>Visited</span><span><i style="background:${MK_BLUE}"></i>You</span></div></div>
+    <div class="mapkey"><span><i style="background:${MK_RED}"></i>Not visited</span><span><i style="background:${MK_AMBER}"></i>Sister location visited</span><span><i style="background:${MK_GREEN}"></i>Visited</span><span><i style="background:${MK_BLUE}"></i>You</span></div></div>
   <div id="mkMap"></div><div class="small muted" id="mkNote" style="margin-top:6px">${mkMapNote()}</div><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" style="display:none" onload="mkMapDraw()">`:
   `<div class="az">${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),have=new Set(inList.map(mkInitial));if(mkLetter&&!have.has(mkLetter))mkLetter='';
     return [['','All'],...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map(l=>[l,l])].map(([k,l])=>`<button class="${mkLetter===k?'on':''}" ${k&&!have.has(k)?'disabled':''} onclick="mkLetter='${k}';render()">${l}</button>`).join('')})()}</div>
@@ -1355,6 +1376,7 @@ function mkForm(keep){
   const links=[mk.phone&&`<a class="btn sm" href="tel:${esc(mk.phone.replace(/[^\d+]/g,''))}">Call</a>`,mk.email&&`<a class="btn sm" href="mailto:${esc(mk.email)}">Email</a>`,/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(mk.website||'')&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(mk.website)?mk.website:'https://'+mk.website)}">Website</a>`,mk.address&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(mkDrive(mk))}">Drive there</a>`].filter(Boolean).join('');
   sheet(head(mk.id?'Edit contact':'Add a contact')+
   (links?`<div class="row" style="flex-wrap:wrap;margin-top:8px">${links}</div>`:'')+
+  (mk.id&&mkWhoLine(mk)?`<div class="small muted" style="margin-top:8px">${esc(mkWhoLine(mk))}</div>`:'')+
   f('name','Name (business or person)','text','Cedar Market')+f('person','Contact person','text','Who to ask for')+f('address','Address','text','Street, city')+f('phone','Phone','tel','')+f('email','Email','email','')+f('website','Website','url','')+
   `<label class="f">Visited?</label>${seg('visited',[[false,'Not visited'],[true,'Visited']])}
   <label class="f">Type</label>${seg('stage',[['potential','Potential'],['customer','Existing']])}
@@ -1403,6 +1425,7 @@ function render(){
       <button class="btn primary" id="pwBtn" style="width:100%">Open</button></form></div>`;
     return;
   }
+  mkG=null;
   if(mkMap){try{mkMap.remove()}catch(e){}mkMap=null;mkMeDot=null}   // the old map goes cleanly before its page is redrawn
   $('#main').innerHTML=({home:vHome,sales:vSales,todo:vTodo,out:vOut,reports:vReports,mkt:vMkt,settings:vSettings})[view]();
   $('.fab').style.display='none';   // the record button now sits at the top right of every screen
