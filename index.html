@@ -1079,8 +1079,8 @@ function vTodo(){
   const open=todoList(),later=openTasks().filter(e=>parked(e)&&todoHit(e)).sort((a,b)=>a.later.localeCompare(b.later)),
     done=ofType('task').filter(e=>e.status==='done'&&todoHit(e)).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))),auto=autoTasks();
   let h=pageTop('To-do',`${open.length+auto.length} open`,`<button class="iconbtn" onclick="newDraft('task')" aria-label="Add a to-do" title="Add a to-do">${ico('plus')}</button>`)+
-  `<div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>
-  ${tools('todo',{filter:groups,search:[todoQuery,'todoSearch(this.value)','Search your to-dos','tq']})}`;
+  `${tools('todo',{filter:groups,search:[todoQuery,'todoSearch(this.value)','Search your to-dos','tq']})}
+  <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>`;
   if(todoMode==='list'){
     h+=`<div class="two"><div><h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3>${capped('todo',open.map(e=>taskRow(e,true)),'Nothing on your list.')}
     ${later.length?`<h3><a href="#" onclick="showLater=!showLater;render();return false" style="color:inherit;text-decoration:none">${showLater?'▾':'▸'} Hidden until later (${later.length})</a></h3>${showLater?`<div class="list">${later.map(e=>taskRow(e)).join('')}</div>`:''}`:''}
@@ -1352,9 +1352,9 @@ function mkLocate(auto){   // auto: asked quietly when the map opens; otherwise 
 function vMkt(){
   const all=mkLive(),pot=all.filter(c=>c.stage!=='customer'),cus=all.filter(c=>c.stage==='customer');
   return pageTop('Contacts',`${pot.length} potential · ${pot.filter(c=>!c.visited).length} still to visit · ${cus.length} existing`,plusBtn('mkOpen()','Add a contact'))+
-  `<div class="seg" style="max-width:560px;margin-bottom:8px">${[['potential',`Potential (${pot.length})`],['customer',`Existing (${cus.length})`]].map(([k,l])=>`<button class="${mkStage===k?'on':''}" onclick="mkStage='${k}';render()">${l}</button>`).join('')}</div>
-  ${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),groups=facets(inList,F_MKT);facetKeep('mkt',groups);
+  `${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),groups=facets(inList,F_MKT);facetKeep('mkt',groups);
     return tools('mkt',{filter:groups,search:[mkFind,'mkFind=this.value;mkList()','Search name, address, notes','q_mkt']})})()}
+  <div class="seg" style="max-width:560px;margin-bottom:8px">${[['potential',`Potential (${pot.length})`],['customer',`Existing (${cus.length})`]].map(([k,l])=>`<button class="${mkStage===k?'on':''}" onclick="mkStage='${k}';render()">${l}</button>`).join('')}</div>
   <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['map','Map']].map(([k,l])=>`<button class="${mkView===k?'on':''}" onclick="mkView='${k}';${k==='map'?"mkLetter='';":''}render()">${l}</button>`).join('')}</div>
   ${mkView==='map'?`<div class="mapbar"><button class="btn sm" onclick="mkLocate()">Where am I</button><button class="btn sm" onclick="mkMapDraw(true)">Show all</button>
     <div class="mapkey"><span><i style="background:${MK_RED}"></i>Not visited</span><span><i style="background:${MK_AMBER}"></i>Sister location visited</span><span><i style="background:${MK_GREEN}"></i>Visited</span><span><i style="background:${MK_BLUE}"></i>You</span></div></div>
