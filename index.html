@@ -67,6 +67,14 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .s{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .mid{flex:1;min-width:0}
+.item a.addr{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+div.item{cursor:pointer}
+#mkMap{height:70vh;min-height:320px;max-width:900px;border-radius:14px;border:1px solid var(--line);overflow:hidden;position:relative;z-index:0;background:#e9e4d8}
+.mapbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;max-width:900px}
+.mapkey{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-left:auto}
+.mapkey i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.pin b{display:block;font-size:15px;margin-bottom:2px}.pin .s{font-size:13px;color:#737a6c;margin-bottom:8px}.pin .row{display:flex;flex-wrap:wrap;gap:6px}
+.pin a.btn,.pin button.btn{color:inherit;text-decoration:none}
 .item .amt{font-weight:650;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .dot{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;font-size:13px;font-weight:700}
 .dot.sale{background:var(--greenbg);color:var(--green)} .dot.purchase{background:var(--goldbg);color:var(--gold)}
@@ -637,7 +645,7 @@ document.addEventListener('mousedown',e=>{const el=swEl(e.target);if(el)swStart(
    the calendar, tables or anything she types in, and not while a form is open. */
 let nv=null;
 document.addEventListener('touchstart',e=>{nv=null;const t=e.target;if(e.touches.length!==1||!t.closest||$('#sheet').classList.contains('open'))return;
-  if(t.closest('[data-swipe],.az,.cal,table,input,select,textarea,.seg,#tabs,.swbar'))return;
+  if(t.closest('[data-swipe],.az,.cal,table,input,select,textarea,.seg,#tabs,.swbar,#mkMap'))return;
   nv={x:e.touches[0].clientX,y:e.touches[0].clientY,at:Date.now()}},{passive:true});
 document.addEventListener('touchend',e=>{if(!nv)return;const s=nv;nv=null;const c=e.changedTouches[0],dx=c.clientX-s.x,dy=c.clientY-s.y;
   if(Math.abs(dx)<80||Math.abs(dy)>45||Math.abs(dx)<Math.abs(dy)*2.5||Date.now()-s.at>700)return;
@@ -1232,20 +1240,92 @@ function mkShown(){
 }
 function mkRows(){
   const a=mkShown();
-  return `<div class="list">${a.length?a.map(c=>`<button class="item" onclick="mkOpen('${c.id}')"><div class="mid"><div class="t">${esc(c.name)}</div>
-    <div class="s">${esc([c.person,c.address,c.phone].filter(Boolean).join(' · ')||c.email||'No details yet')}</div>${c.note?`<div class="s">${esc(c.note)}</div>`:''}</div>
-    <span class="badge ${c.visited?'b-paid':'b-unpaid'}">${c.visited?'Visited':'Not visited'}</span></button>`).join(''):`<div class="empty">${mkFind?'Nothing matches.':mkStage==='customer'?'No existing customers on the list yet.':'No potential customers yet. Tap Add, or tell Siri.'}</div>`}</div>`;
+  return `<div class="list">${a.length?a.map(c=>`<div class="item" role="button" tabindex="0" onclick="mkOpen('${c.id}')" onkeydown="if(event.key==='Enter')mkOpen('${c.id}')"><div class="mid"><div class="t">${esc(c.name)}</div>
+    ${c.address?`<div class="s"><a class="addr" target="_blank" rel="noopener" href="${esc(mkDrive(c))}" onclick="event.stopPropagation()">${esc(c.address)}</a>${mkMe&&mkHas(c)?' · '+mkMiles(c):''}</div>`:''}
+    ${[c.person,c.phone].filter(Boolean).length?`<div class="s">${esc([c.person,c.phone].filter(Boolean).join(' · '))}</div>`:c.address?'':`<div class="s">${esc(c.email||'No details yet')}</div>`}${c.note?`<div class="s">${esc(c.note)}</div>`:''}</div>
+    <span class="badge ${c.visited?'b-paid':'b-unpaid'}">${c.visited?'Visited':'Not visited'}</span></div>`).join(''):`<div class="empty">${mkFind?'Nothing matches.':mkStage==='customer'?'No existing customers on the list yet.':'No potential customers yet. Tap Add, or tell Siri.'}</div>`}</div>`;
 }
-function mkList(){const l=$('#mkList');if(l)l.innerHTML=mkRows()}
+function mkList(){const l=$('#mkList');if(l)l.innerHTML=mkRows();if(mkView==='map'){const n=$('#mkNote');if(n)n.textContent=mkMapNote();mkMapDraw()}}
+/* ----- the map: a dot for every contact the Sheet could place (red = not visited, green = visited), and a blue dot for this phone ----- */
+let mkView='list',mkMap=null,mkDots=null,mkMeDot=null,mkMe=null,mkPos=null;
+const MK_RED='#d0402b',MK_GREEN='#2e9e5b',MK_BLUE='#2f6fe0';
+const mkHas=c=>typeof c.lat==='number'&&typeof c.lng==='number'&&isFinite(c.lat)&&isFinite(c.lng);
+const mkDrive=c=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(/\d/.test(c.address||'')?c.address:[c.name,c.address].filter(Boolean).join(', '));
+function mkMiles(c){
+  if(!mkMe||!mkHas(c))return'';
+  const r=x=>x*Math.PI/180,a=Math.sin(r(c.lat-mkMe[0])/2)**2+Math.cos(r(mkMe[0]))*Math.cos(r(c.lat))*Math.sin(r(c.lng-mkMe[1])/2)**2,m=3958.8*2*Math.asin(Math.sqrt(a));
+  return (m<10?m.toFixed(1):Math.round(m))+' mi away';
+}
+function mkMapNote(){
+  const a=mkShown(),on=a.filter(mkHas).length,off=a.length-on;
+  return `${on} on the map`+(off?` · ${off} not placed yet (no street address, or still being looked up)`:'');
+}
+function mkLeaf(){
+  if(window.L)return Promise.resolve();
+  return mkLeaf.p=mkLeaf.p||new Promise((ok,no)=>{
+    const l=document.createElement('link');l.rel='stylesheet';l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(l);
+    const sc=document.createElement('script');sc.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';sc.onload=()=>ok();sc.onerror=()=>{mkLeaf.p=null;no()};document.head.appendChild(sc)});
+}
+function mkMapDraw(fit){
+  const el=$('#mkMap');if(!el)return;
+  mkLeaf().then(()=>{
+    if($('#mkMap')!==el)return;
+    let fresh=false;
+    if(!mkMap||mkMap.getContainer()!==el){
+      try{if(mkMap)mkMap.remove()}catch(e){}
+      mkMap=L.map(el);fresh=true;mkMeDot=null;
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(mkMap);
+      mkDots=L.layerGroup().addTo(mkMap);
+      mkMap.on('moveend',()=>{mkPos={c:mkMap.getCenter(),z:mkMap.getZoom()}});
+    }
+    mkDots.clearLayers();mkMap.invalidateSize();
+    const pts=mkShown().filter(mkHas);
+    pts.forEach(c=>L.circleMarker([c.lat,c.lng],{radius:9,color:'#fff',weight:2,fillColor:c.visited?MK_GREEN:MK_RED,fillOpacity:1}).addTo(mkDots)
+      .bindPopup(()=>mkPin(c.id),{minWidth:210,maxWidth:260}));
+    if(fresh&&mkPos&&!fit)mkMap.setView(mkPos.c,mkPos.z);
+    else if(fresh||fit){if(pts.length)mkMap.fitBounds(L.latLngBounds(pts.map(c=>[c.lat,c.lng])).pad(0.12),{maxZoom:15});else mkMap.setView(mkMe||[32.85,-117.15],mkMe?12:9)}
+    mkMeDraw();
+  }).catch(()=>{el.innerHTML='<div class="empty">The map could not load. Check the internet connection and try again.</div>'});
+}
+function mkPin(id){
+  const c=S.contacts.find(x=>x.id===id);if(!c)return'';
+  return `<div class="pin"><b>${esc(c.name)}</b><div class="s">${esc(c.address)}${mkMe?'<br>'+mkMiles(c):''}</div><div class="row">
+    <a class="btn sm primary" style="color:#fff" target="_blank" rel="noopener" href="${esc(mkDrive(c))}">Drive there</a>
+    <button class="btn sm" onclick="mkVisit('${c.id}')">${c.visited?'Mark not visited':'Mark visited'}</button>
+    <button class="btn sm" onclick="mkOpen('${c.id}')">Details</button></div></div>`;
+}
+function mkVisit(id){
+  const c=S.contacts.find(x=>x.id===id);if(!c)return;
+  c.visited=!c.visited;c.updatedAt=stamp();c.synced=false;save();render();toast(c.visited?`${c.name}: visited`:`${c.name}: not visited`);syncNow();
+}
+function mkMeDraw(){
+  if(!mkMap||!mkMe||!window.L)return;
+  if(mkMeDot)mkMeDot.setLatLng(mkMe);
+  else mkMeDot=L.circleMarker(mkMe,{radius:8,color:'#fff',weight:3,fillColor:MK_BLUE,fillOpacity:1,interactive:false}).addTo(mkMap);
+}
+function mkLocate(){
+  if(!navigator.geolocation){toast('This browser cannot share a location');return}
+  toast('Finding where you are…');
+  navigator.geolocation.getCurrentPosition(p=>{
+    mkMe=[p.coords.latitude,p.coords.longitude];
+    if(view!=='mkt')return;
+    if(mkView==='map'&&mkMap){mkMeDraw();mkMap.setView(mkMe,Math.max(mkMap.getZoom(),12))}else render();
+  },()=>toast(IN_GOOGLE?'Location does not work on this address. Open app.goldleafbaklava.com instead.':'Location is switched off for this page. Allow it in the phone\'s settings, then try again.'),
+  {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}
 function vMkt(){
   const all=mkLive(),pot=all.filter(c=>c.stage!=='customer'),cus=all.filter(c=>c.stage==='customer');
   return pageTop('Contacts',`${pot.length} potential · ${pot.filter(c=>!c.visited).length} still to visit · ${cus.length} existing`,plusBtn('mkOpen()','Add a contact'))+
   `<div class="seg" style="max-width:560px;margin-bottom:8px">${[['potential',`Potential (${pot.length})`],['customer',`Existing (${cus.length})`]].map(([k,l])=>`<button class="${mkStage===k?'on':''}" onclick="mkStage='${k}';render()">${l}</button>`).join('')}</div>
   ${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),groups=facets(inList,F_MKT);facetKeep('mkt',groups);
     return tools('mkt',{filter:groups,search:[mkFind,'mkFind=this.value;mkList()','Search name, address, notes','q_mkt']})})()}
-  <div class="az">${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),have=new Set(inList.map(mkInitial));if(mkLetter&&!have.has(mkLetter))mkLetter='';
+  <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['map','Map']].map(([k,l])=>`<button class="${mkView===k?'on':''}" onclick="mkView='${k}';${k==='map'?"mkLetter='';":''}render()">${l}</button>`).join('')}</div>
+  ${mkView==='map'?`<div class="mapbar"><button class="btn sm" onclick="mkLocate()">Where am I</button><button class="btn sm" onclick="mkMapDraw(true)">Show all</button>
+    <div class="mapkey"><span><i style="background:${MK_RED}"></i>Not visited</span><span><i style="background:${MK_GREEN}"></i>Visited</span><span><i style="background:${MK_BLUE}"></i>You</span></div></div>
+  <div id="mkMap"></div><div class="small muted" id="mkNote" style="margin-top:6px">${mkMapNote()}</div><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" style="display:none" onload="mkMapDraw()">`:
+  `<div class="az">${(()=>{const inList=all.filter(c=>(c.stage==='customer')===(mkStage==='customer')),have=new Set(inList.map(mkInitial));if(mkLetter&&!have.has(mkLetter))mkLetter='';
     return [['','All'],...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map(l=>[l,l])].map(([k,l])=>`<button class="${mkLetter===k?'on':''}" ${k&&!have.has(k)?'disabled':''} onclick="mkLetter='${k}';render()">${l}</button>`).join('')})()}</div>
-  <div id="mkList">${mkRows()}</div>`;
+  <div id="mkList">${mkRows()}</div>`}`;
 }
 function mkOpen(id){
   const c=id&&S.contacts.find(x=>x.id===id);
@@ -1272,7 +1352,7 @@ function mkCustomerSync(c){   // c: the contact as saved, or null when it was re
 function mkForm(keep){
   const seg=(key,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button type="button" class="${mk[key]===v?'on':''}" onclick="mk.${key}=${JSON.stringify(v).replace(/"/g,'&quot;')};mkForm(true)">${l}</button>`).join('')}</div>`;
   const f=(key,label,type,ph)=>`<label class="f">${label}</label><input class="in" type="${type}" value="${esc(mk[key])}" placeholder="${ph||''}" oninput="mk.${key}=this.value" ${type==='email'?'autocapitalize="off" autocorrect="off" spellcheck="false"':''}>`;
-  const links=[mk.phone&&`<a class="btn sm" href="tel:${esc(mk.phone.replace(/[^\d+]/g,''))}">Call</a>`,mk.email&&`<a class="btn sm" href="mailto:${esc(mk.email)}">Email</a>`,/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(mk.website||'')&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(mk.website)?mk.website:'https://'+mk.website)}">Website</a>`,mk.address&&`<a class="btn sm" target="_blank" rel="noopener" href="https://maps.apple.com/?q=${encodeURIComponent(mk.address)}">Map</a>`].filter(Boolean).join('');
+  const links=[mk.phone&&`<a class="btn sm" href="tel:${esc(mk.phone.replace(/[^\d+]/g,''))}">Call</a>`,mk.email&&`<a class="btn sm" href="mailto:${esc(mk.email)}">Email</a>`,/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(mk.website||'')&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(mk.website)?mk.website:'https://'+mk.website)}">Website</a>`,mk.address&&`<a class="btn sm" target="_blank" rel="noopener" href="${esc(mkDrive(mk))}">Drive there</a>`].filter(Boolean).join('');
   sheet(head(mk.id?'Edit contact':'Add a contact')+
   (links?`<div class="row" style="flex-wrap:wrap;margin-top:8px">${links}</div>`:'')+
   f('name','Name (business or person)','text','Cedar Market')+f('person','Contact person','text','Who to ask for')+f('address','Address','text','Street, city')+f('phone','Phone','tel','')+f('email','Email','email','')+f('website','Website','url','')+
@@ -1290,7 +1370,9 @@ function mkSave(){
   const twin=mkLive().find(c=>c.id!==mk.id&&String(c.name).trim().toLowerCase()===name.toLowerCase());
   if(twin){toast(`${twin.name} is already in Contacts (${twin.stage==='customer'?'existing':'potential'})`);return}
   const c=Object.assign({},mk,{name,person:String(mk.person||'').trim(),address:String(mk.address||'').trim(),phone:String(mk.phone||'').trim(),email:String(mk.email||'').trim(),website:String(mk.website||'').trim(),note:String(mk.note||'').trim(),visited:!!mk.visited,id:mk.id||'c-'+uid(),updatedAt:stamp(),synced:false});
-  const i=S.contacts.findIndex(x=>x.id===c.id);if(i<0)S.contacts.push(c);else S.contacts[i]=c;
+  const i=S.contacts.findIndex(x=>x.id===c.id);
+  if(i>=0&&String(S.contacts[i].address||'').trim()!==c.address){delete c.lat;delete c.lng}
+  if(i<0)S.contacts.push(c);else S.contacts[i]=c;
   mkCustomerSync(c);
   mkStage=c.stage==='customer'?'customer':'potential';mk=null;save();closeSheet();render();toast('Saved');syncNow();
 }
@@ -1321,6 +1403,7 @@ function render(){
       <button class="btn primary" id="pwBtn" style="width:100%">Open</button></form></div>`;
     return;
   }
+  if(mkMap){try{mkMap.remove()}catch(e){}mkMap=null;mkMeDot=null}   // the old map goes cleanly before its page is redrawn
   $('#main').innerHTML=({home:vHome,sales:vSales,todo:vTodo,out:vOut,reports:vReports,mkt:vMkt,settings:vSettings})[view]();
   $('.fab').style.display='none';   // the record button now sits at the top right of every screen
   $('#side').innerHTML=`<div class="brand"><i>◆</i>Baklava Books</div>`+NAV.map(([k,l])=>`<button class="nav ${view===k?'on':''}" onclick="go('${k}')">${ico(k)}${l}</button>`).join('')+`<button class="micbtn rec" onclick="openRecord()">${ico('mic')}<span> Record something</span></button>`;
