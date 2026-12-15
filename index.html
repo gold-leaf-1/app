@@ -1306,6 +1306,7 @@ function mkMapDraw(fit){
     if(fresh&&mkPos&&!fit)mkMap.setView(mkPos.c,mkPos.z);
     else if(fresh||fit){if(pts.length)mkMap.fitBounds(L.latLngBounds(pts.map(c=>[c.lat,c.lng])).pad(0.12),{maxZoom:15});else mkMap.setView(mkMe||[32.85,-117.15],mkMe?12:9)}
     mkMeDraw();
+    if(!mkAsked){mkAsked=true;mkLocate(true)}   // the blue dot shows by itself once location is allowed
   }).catch(()=>{el.innerHTML='<div class="empty">The map could not load. Check the internet connection and try again.</div>'});
 }
 function mkPin(id){
@@ -1324,15 +1325,24 @@ function mkMeDraw(){
   if(mkMeDot)mkMeDot.setLatLng(mkMe);
   else mkMeDot=L.circleMarker(mkMe,{radius:8,color:'#fff',weight:3,fillColor:MK_BLUE,fillOpacity:1,interactive:false}).addTo(mkMap);
 }
-function mkLocate(){
-  if(!navigator.geolocation){toast('This browser cannot share a location');return}
-  toast('Finding where you are…');
-  navigator.geolocation.getCurrentPosition(p=>{
+let mkWatch=null,mkAsked=false;
+function mkLocate(auto){   // auto: asked quietly when the map opens; otherwise the "Where am I" button
+  if(!navigator.geolocation){if(!auto)toast('This browser cannot share a location');return}
+  const centre=()=>{if(mkMe&&mkMap&&mkView==='map'){mkMeDraw();mkMap.setView(mkMe,Math.max(mkMap.getZoom(),12))}};
+  if(mkWatch!=null){if(!auto){if(mkMe)centre();else toast('Still finding where you are…')}return}
+  if(!auto)toast('Finding where you are…');
+  let first=true;
+  mkWatch=navigator.geolocation.watchPosition(p=>{
     mkMe=[p.coords.latitude,p.coords.longitude];
     if(view!=='mkt')return;
-    if(mkView==='map'&&mkMap){mkMeDraw();mkMap.setView(mkMe,Math.max(mkMap.getZoom(),12))}else render();
-  },()=>toast(IN_GOOGLE?'Location does not work on this address. Open app.goldleafbaklava.com instead.':'Location is switched off for this page. Allow it in the phone\'s settings, then try again.'),
-  {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+    if(mkView==='map'&&mkMap){mkMeDraw();if(first&&!auto)centre()}else if(first)render();
+    first=false;
+  },e=>{
+    if(mkMe&&e.code!==1)return;   // a passing hiccup while already following
+    navigator.geolocation.clearWatch(mkWatch);mkWatch=null;
+    if(auto)return;
+    toast(IN_GOOGLE?'Location does not work on this address. Open app.goldleafbaklava.com instead.':e.code===1?'Location is switched off for this page. Allow it in the phone\'s settings, then try again.':'The phone could not find its location just now. Try again in a moment.');
+  },{enableHighAccuracy:true,timeout:20000,maximumAge:30000});
 }
 function vMkt(){
   const all=mkLive(),pot=all.filter(c=>c.stage!=='customer'),cus=all.filter(c=>c.stage==='customer');
