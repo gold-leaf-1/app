@@ -40,7 +40,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 
 .tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,248,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
 .tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:5px 0;border-radius:10px}
-.tabs button.on{color:var(--green);font-weight:600}
+.tabs button.on{color:var(--green);font-weight:600;background:var(--greenbg)}
 .fab{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;border:0;background:var(--green);color:#fff;display:grid;place-items:center;box-shadow:0 8px 22px rgba(47,93,58,.4);z-index:6}
 .fab svg{width:28px;height:28px}
 .topmic,.fab{border:2px solid var(--gold)}   /* the gold ring of the logo */
@@ -134,6 +134,24 @@ table.t input,table.t select{width:100%;border:1px solid var(--line);border-radi
 .p-sale{background:var(--green2)}.p-task{background:var(--gold)}.p-due{background:var(--red)}
 .check{width:26px;height:26px;border-radius:50%;border:2px solid var(--green2);background:none;flex:none;display:grid;place-items:center;color:#fff;font-size:14px;padding:0}
 .check.done{background:var(--green2)}
+.item.prow{border-left:6px solid var(--pc);background:color-mix(in srgb,var(--pc) 15%,var(--card))}
+.item.prow.isdone{border-left-color:transparent;background:none}
+.item.picked{outline:3px solid var(--green2);outline-offset:-3px;border-radius:10px}
+.ppick{display:flex;gap:6px}
+.pp{flex:1;min-height:40px;border-radius:8px;border:2px solid transparent;background:color-mix(in srgb,var(--pc) 30%,var(--card));color:var(--ink);font-weight:600;font-size:14px}
+.pp.on{background:var(--pc);color:var(--pt,#fff);border-color:var(--ink)}
+.subc{border-left:6px solid var(--pc);background:color-mix(in srgb,var(--pc) 12%,var(--card));border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.subc.was{border-left-color:var(--line);background:var(--card)}
+.subc .subh{border:0;background:none;text-align:left;padding:0;color:inherit;font:inherit;flex:1;min-width:0}
+.subc .t{font-weight:600}.subc .s{font-size:13px;color:var(--muted)}
+.subc.flash{animation:subflash 1.6s ease-out}
+@keyframes subflash{0%,40%{box-shadow:0 0 0 3px var(--green2)}100%{box-shadow:0 0 0 3px transparent}}
+.hbtn{border:0;background:#ebe3d0;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;margin-right:6px;color:var(--ink);flex:none}
+.hbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hbtn:disabled{opacity:.35}
+textarea.in.note{min-height:90px}
+.toast.act{pointer-events:auto;display:flex;gap:12px;align-items:center;text-align:left}
+.toast button{border:0;background:#fff;color:#23281f;border-radius:99px;padding:5px 12px;font-weight:650;font-size:13px;flex:none}
 .syncbtn{color:var(--gold);font-weight:700;font-size:15px}
 .syncbtn.ok{color:var(--green2)}
 .top select.in{min-height:42px;height:42px;padding:6px 10px;border:0;box-shadow:var(--shadow);background:var(--card)}
@@ -225,7 +243,11 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const stamp=()=>new Date().toISOString();
 const sum=(a,f)=>a.reduce((t,x)=>t+(+f(x)||0),0);
 const title=s=>s.replace(/\b[a-z]/g,c=>c.toUpperCase());
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600)}
+function toast(m){const t=$('#toast');toastFn=null;t.textContent=m;t.classList.remove('act');t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600)}
+/* a message with an Undo button, for a tick or a delete made from a list */
+let toastFn=null;
+function toastUndo(m,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span><button onclick="toastDo()">Undo</button>`;toastFn=fn;t.classList.add('show','act');clearTimeout(toast.t);toast.t=setTimeout(()=>{t.classList.remove('show','act');toastFn=null},7000)}
+function toastDo(){const f=toastFn;toastFn=null;$('#toast').classList.remove('show','act');if(f)f()}
 
 /* ---------- products and fees ---------- */
 // The real price list (retail; store prices are the same until a store price list exists). Prices are copied into each sale
@@ -459,7 +481,7 @@ function toggleMic(){
 }
 
 /* ---------- sheets (modal) ---------- */
-function sheet(html,keepScroll){popOpen=false;const c=$('#sheetCard'),st=keepScroll?c.scrollTop:0;c.innerHTML=html;$('#sheet').classList.add('open');c.scrollTop=st}
+function sheet(html,keepScroll){popOpen=false;sheetFor='';askOpen=false;const c=$('#sheetCard'),st=keepScroll?c.scrollTop:0;c.innerHTML=html;$('#sheet').classList.add('open');c.scrollTop=st}
 /* One-line plain summary of what is recorded so far, shown next to the dictation box. */
 function sumLine(d){
   const p=[];
@@ -493,7 +515,7 @@ function toDraft(e,say){
     delivery:how,zip:how&&how!=='pickup'?(String(e.zip||'').match(/\d{5}/)||[''])[0]:'',fee:fee};
 }
 function busy(id,on,label){const b=$(id);if(!b)return;b.disabled=on;if(on){b.dataset.l=b.textContent;b.textContent=label}else if(b.dataset.l)b.textContent=b.dataset.l}
-function closeSheet(){popOpen=false;if(rec)rec.stop();$('#sheet').classList.remove('open');draft=null}
+function closeSheet(){if(draft)taskAuto();popOpen=false;askOpen=false;sheetFor='';openFromSub='';if(rec)rec.stop();$('#sheet').classList.remove('open');draft=null;markOpen()}
 const head=t=>`<div class="sheet-head"><h2 style="margin:0">${t}</h2><button class="close" onclick="closeSheet()">✕</button></div>`;
 
 function openRecord(){
@@ -539,11 +561,12 @@ function setItem(i,k,v){const it=draft.items[i];if(k==='product'){it.product=v;c
   it[k]=+v||0;recalc()}
 function addItem(){const p=S.products[0];draft.items.push({product:p?.name||'',qty:1,price:p?.retail||0});recalc();showForm()}
 function delItem(i){draft.items.splice(i,1);recalc();showForm()}
-function setD(k,v,re){draft[k]=v;if(re)showForm()}
+function setD(k,v,re){draft[k]=v;if(re)showForm();taskAuto()}
 function showForm(){
   const d=draft,seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${d[k]===v?'on':''}" onclick="setD('${k}','${v}',1)">${l}</button>`).join('')}</div>`;
   const T={sale:'Sale / delivery',purchase:'Bought baklava',expense:'Expense',mileage:'Miles driven',task:'To-do'};
-  let h=head(d.id?'Edit':'Check and save');
+  // an existing to-do saves each change as it is made, and has its own undo and redo arrows
+  let h=(d.type==='task'&&d.id)?`<div class="sheet-head"><h2 style="margin:0">To-do</h2><span class="grow"></span><button class="hbtn" id="tUndo" onclick="tStep(draft.id,-1)" disabled aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button class="hbtn" id="tRedo" onclick="tStep(draft.id,1)" disabled aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button class="close" onclick="closeSheet()">✕</button></div>`:head(d.id?'Edit':'Check and save');
   if(d.raw)h+=`<div class="heard">“${esc(d.raw)}”${d.noteId?' <a href="#" onclick="discardNote();return false">Throw away</a>':''}</div>`;
   if(d.id&&String(d.bank||'').startsWith('check'))h+=`<div class="card small" style="border:1px solid var(--red);margin-bottom:10px">The bank file has a line close to this one but the amounts differ. Both are marked to check (light red in the Sheet). Fix or delete whichever is wrong, then: <button class="btn sm" style="margin-top:6px" onclick="bankOk('${d.id}')">This is sorted out</button></div>`;
   if(d.type==='sale'&&!d.invoice){const c=customer(d.party);if(c&&c.invoice)d.invoice=c.invoice}
@@ -577,13 +600,15 @@ function showForm(){
     ${d.status==='paid'?`<label class="f">How${REQ}</label><div class="chips">${METHODS.map(m=>`<button class="chip ${d.method===m?'on':''}" onclick="setD('method','${m}',1)">${m}</button>`).join('')}</div>`:''}
     <label class="f">Invoice${REQ}</label>${seg('invoice',[['none','Not needed'],['needed','Need to send'],['sent','Sent']])}`;
   }else if(d.type==='task'){
-    const ss=subsOf(d);
+    const ss=subsOf(d),os=sortedOpenSubs(d),ds=ss.filter(s=>s.done);
     h+=`<label class="f">What needs doing</label><input class="in" value="${esc(d.title)}" oninput="draft.title=this.value" placeholder="e.g. Call Cedar Market about next order">
-    <label class="f">Priority</label><div class="seg">${[1,2,3,4].map(p=>`<button style="${prio(d)===p?'background:'+PCOL[p]+';color:#fff':''}" onclick="setD('priority',${p},1)">${p}${p===1?' · top':p===4?' · low':''}</button>`).join('')}</div>
+    <label class="f">${os.length?'Priority of the whole task (each subtask has its own below)':'Priority'}</label>${prioPick(n=>`setD('priority',${n},1)`,prio(d))}
     <label class="f">Time of day (optional)</label><input class="in" type="time" value="${clock(d.time)}" onchange="draft.time=this.value">
     <label class="f">Phone reminder</label><select class="in" onchange="draft.remind=this.value">${remindOpts(d).map(([v,l])=>`<option value="${v}" ${String(+d.remind||'')===String(v)?'selected':''}>${l}</option>`).join('')}</select>
     <label class="f">Category</label><input class="in" list="tcats" value="${esc(taskCat(d))}" oninput="draft.category=this.value" placeholder="Business, Personal, or type a new one"><datalist id="tcats">${catNames().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
-    <label class="f">Steps (optional)</label>${ss.map((s,i)=>`<div class="row" style="gap:8px;margin-bottom:6px"><button class="check ${s.done?'done':''}" onclick="subT(${i})" aria-label="Step done">${s.done?'✓':''}</button><input class="in subin" style="flex:1;min-width:0" value="${esc(s.title)}" oninput="draft.subs[${i}].title=this.value" placeholder="A step"><button class="x" onclick="subDel(${i})" aria-label="Remove step">✕</button></div>`).join('')}<button class="btn sm" onclick="subAdd()">+ Add a step</button>
+    <label class="f">Subtasks</label>${os.map((u,j)=>subCard(d,u,j,os.length)).join('')}
+    ${ds.length?`<div class="small muted" style="margin:4px 0 6px">Finished (${ds.length})</div>`+ds.map(u=>`<div class="subc was" data-sub="${u.id}"><div class="row" style="gap:8px"><button class="check done" onclick="subT('${u.id}')" aria-label="Put this subtask back">✓</button><div class="mid" style="flex:1;min-width:0;text-decoration:line-through;color:var(--muted)">${esc(u.title)}</div><button class="x" onclick="subDel('${u.id}')" aria-label="Remove subtask">${subArm===u.id?'Sure?':'✕'}</button></div></div>`).join(''):''}
+    <div class="row" style="gap:8px"><input class="in" id="subIn" style="flex:1;min-width:0" placeholder="Add a subtask" onkeydown="if(event.key==='Enter'){event.preventDefault();subAdd()}"><button class="btn" onclick="subAdd()">Add</button></div>
     <label class="f">Repeats</label><select class="in" onchange="setD('repeat',+this.value,1)">${REPEATS.map(([v,l])=>`<option value="${v}" ${(+d.repeat||0)===v?'selected':''}>${l}</option>`).join('')}</select>
     ${+d.repeat>0?`<label class="f">Bring it back this many days before it is due</label><input class="in" type="number" inputmode="numeric" value="${leadOf(d)}" oninput="draft.lead=this.value">`:''}
     <label class="f">Hide until (optional)</label><input class="in" type="date" value="${d.later||''}" onchange="draft.later=this.value">
@@ -597,9 +622,13 @@ function showForm(){
     ${d.type==='purchase'?`<label class="f">Paid the supplier?</label>${seg('status',[['paid','Paid'],['unpaid','Not yet — I owe it']])}`:''}
     ${d.type==='purchase'&&d.status!=='paid'?'':`<label class="f">Paid with</label><div class="chips">${METHODS.map(m=>`<button class="chip ${d.method===m?'on':''}" onclick="setD('method','${m}',1)">${m}</button>`).join('')}</div>`}`;
   }
-  h+=`<label class="f">Note</label><input class="in" value="${esc(d.note)}" oninput="draft.note=this.value" placeholder="Optional">
+  h+=d.type==='task'?`<label class="f">Notes</label><textarea class="in note" id="tnote" maxlength="20000" oninput="draft.note=this.value;fitNote(this)" placeholder="Optional">${esc(d.note)}</textarea><button class="btn sm" id="noteAll" style="display:none;margin-top:6px" onclick="noteWhole=!noteWhole;fitNotes()">Show the whole note</button>`:`<label class="f">Note</label><input class="in" value="${esc(d.note)}" oninput="draft.note=this.value" placeholder="Optional">`;
+  if(d.type==='task'&&d.id)h+=`<div class="small muted" style="margin-top:14px">Changes are saved as you make them. The arrows at the top undo and redo one change at a time.</div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn danger" onclick="removeEntry('${d.id}')">Delete</button><span class="grow"></span><button class="btn" onclick="formDone()">${d.status==='done'?'Put back on the list':+d.repeat>0?'Done for now':openSubs(d).length?'Close it with all its subtasks':'Mark done'}</button><button class="btn primary" onclick="closeSheet()">Back to list</button></div>`;
+  else h+=`
   <div class="row" style="margin-top:18px">${d.id?`<button class="btn danger" onclick="removeEntry('${d.id}')">Delete</button>`:''}<span class="grow"></span><button class="btn" onclick="closeSheet()">Cancel</button><button class="btn primary" onclick="saveDraft()">Save</button></div>`;
-  sheet(h,!!$('#more'));        // keep her place on the page when the form refreshes after an update
+  const keep=!!$('#more')||(!!d.id&&sheetFor===d.id&&$('#sheet').classList.contains('open'));
+  sheet(h,keep);sheetFor=d.id||'';fitNotes();thPaint();markOpen();
 }
 function nextInvoiceNo(date){const y=date.slice(0,4);const n=S.entries.filter(e=>(e.invoiceNo||'').startsWith(y+'-')).map(e=>+e.invoiceNo.split('-')[1]||0);return y+'-'+String(Math.max(0,...n)+1).padStart(3,'0')}
 function saveDraft(){
@@ -612,11 +641,11 @@ function saveDraft(){
     const pref=d.invoice==='none'?'none':'needed';if(c.invoice!==pref){c.invoice=pref;S.settings.configAt=stamp()}   // remember for next time
     if(d.status==='paid')d.paidDate=d.paidDate||d.date;else{d.method='';d.paidDate=''}}   // an invoice number is only given out by the Sheet, when the invoice is made
   if(d.type==='purchase'){if(d.status==='paid')d.paidDate=d.paidDate||d.date;else{d.method='';d.paidDate=''}}
-  if(d.type==='task'){d.time=d.date?clock(d.time):'';d.remind=(d.date&&+d.remind>0)?+d.remind:'';d.category=taskCat(d);d.priority=prio(d);d.repeat=+d.repeat||0;d.subs=subsOf(d).filter(s=>String(s.title).trim()).map(s=>({title:String(s.title).trim(),done:!!s.done}));if(!d.repeat)d.lead=''}
+  if(d.type==='task')taskTidy(d);
   else if(!d.date)d.date=today();
   finishNote();delete d.noteId;delete d.hints;delete d.said;d.updatedAt=stamp();d.synced=false;
   if(d.id){const i=S.entries.findIndex(e=>e.id===d.id);S.entries[i]=d}else{d.id=uid();S.entries.push(d)}
-  save();closeSheet();render();toast('Saved');syncNow();
+  save();draft=null;closeSheet();render();toast('Saved');syncNow();
 }
 function touch(e){e.updatedAt=stamp();e.synced=false;save();render();syncNow()}
 // Swipe a row left to get a Delete / Cancel bar under it; nothing is deleted until Delete is tapped.
@@ -684,7 +713,8 @@ function confirmNote(id){const n=S.inbox.find(x=>x.id===id);if(!n)return;draft=p
   if(i>=0&&n.when){draft.date=iso(new Date(n.when));if(draft.status==='paid')draft.paidDate=draft.date;draft.hints[i]='No day heard - set to the day you said it'}
   if(draft.type==='payment')showPayment();else showForm()}
 function discardNote(){if(!confirm('Throw this voice note away?'))return;finishNote();closeSheet();render();syncNow()}
-function removeEntry(id){if(!confirm('Delete this entry?'))return;const e=S.entries.find(x=>x.id===id);e.deleted=true;closeSheet();touch(e);toast('Deleted')}
+function removeEntry(id){if(!confirm('Delete this entry?'))return;const e=S.entries.find(x=>x.id===id);e.deleted=true;draft=null;closeSheet();touch(e);
+  if(e.type==='task')toastUndo('Deleted “'+cut(e.title)+'”',()=>{e.deleted=false;touch(e)});else toast('Deleted')}
 function markPaid(id,method,date){finishNote();const e=S.entries.find(x=>x.id===id);e.status='paid';e.method=method;e.paidDate=date||today();closeSheet();touch(e);toast('Marked paid · '+method)}
 function setInvoice(id,v){const e=S.entries.find(x=>x.id===id);e.invoice=v;touch(e);openEntry(id)}
 /* ---------- invoices ----------
@@ -717,7 +747,8 @@ async function createInvoice(id,emailTo){
 }
 async function shareInvoice(id){const f=invPdf[id];if(!f)return;
   try{await navigator.share({files:[f],title:f.name})}catch(err){if(!err||err.name!=='AbortError')toast('Sharing did not open. Use Open PDF and share from there.')}}
-function editEntry(id){draft=JSON.parse(JSON.stringify(S.entries.find(e=>e.id===id)));draft.hints=[];showForm()}
+function editEntry(id,subId){const e=S.entries.find(e=>e.id===id);if(!e)return;draft=JSON.parse(JSON.stringify(e));draft.hints=[];noteWhole=false;subArm='';if(subId)subOpen[subId]=true;showForm();openFromSub=subId||'';markOpen();
+  if(subId){const go=()=>{const el=document.querySelector('#sheetCard [data-sub="'+subId+'"]'),c=$('#sheetCard');if(!el)return;c.scrollTop+=el.getBoundingClientRect().top-c.getBoundingClientRect().top-12;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')};go();requestAnimationFrame(go)}}
 
 const desc=e=>e.type==='sale'?(e.items||[]).map(i=>`${i.qty} × ${i.product}`).join(', '):e.type==='mileage'?e.note:e.type==='expense'?[e.category,e.note].filter(Boolean).join(' · '):e.note;
 function openEntry(id){
@@ -1004,7 +1035,7 @@ function syncPill(){if(!S.settings.sheetUrl)return'';const p=S.entries.filter(e=
 function vHome(){
   const ym=today().slice(0,7),y=today().slice(0,4),sales=ofType('sale');
   const mSales=sum(sales.filter(e=>e.date.startsWith(ym)),e=>e.amount),owed=sum(sales.filter(e=>e.status==='unpaid'),e=>e.amount);
-  const P=pnl(+y),tasks=openTasks().filter(e=>!parked(e)).sort((a,b)=>((a.date&&a.date<=today())?0:1)-((b.date&&b.date<=today())?0:1)||taskOrder(a,b)),auto=autoTasks();
+  const P=pnl(+y),dueNow=x=>{const d=x.u?x.u.date:x.e.date;return d&&d<=today()?0:1},tasks=rankedItems(true).sort((a,b)=>dueNow(a)-dueNow(b)),auto=autoTasks();
   const hr=new Date().getHours(),iOwe=sum(ofType('purchase').filter(e=>e.status==='unpaid'),e=>e.amount);
   return `<div class="brandlogo"><img src="${LOGO}" alt="Gold Leaf Artisan Baklava"></div>`+pageTop(hr<12?'Good morning':hr<18?'Good afternoon':'Good evening',new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))+
   `${S.settings.demo?`<div class="card small" style="background:var(--goldbg);margin-bottom:12px">These are <b>made-up sample numbers</b> so you can see how it looks. <a href="#" onclick="clearAll();return false">Clear them and start fresh</a></div>`:''}
@@ -1018,7 +1049,7 @@ function vHome(){
   ${S.inbox.length?`<h3>Voice notes to confirm (${S.inbox.length})</h3><div class="list">${S.inbox.map(n=>`<button class="item" data-swipe="note:${esc(n.id)}" style="touch-action:pan-y" onclick="confirmNote('${esc(n.id)}')"><span class="dot task">${ico('mic')}</span><div class="mid"><div class="t" style="white-space:normal;font-weight:500">“${esc(n.text)}”</div><div class="s">${n.when?new Date(n.when).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):''} · tap to check and save · swipe left to delete</div></div></button>`).join('')}</div>`:''}
   <div class="two"><div><h3>Needs your attention</h3>${capped('attn',
     [...auto.map(a=>`<button class="item" data-swipe="entry:${a.id}" style="touch-action:pan-y" onclick="openEntry('${a.id}')"><span class="dot ${a.kind==='pay'?'expense':'purchase'}">${a.kind==='pay'?'$':'✉'}</span><div class="mid"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.sub)}</div></div></button>`),
-     ...tasks.map(e=>taskRow(e,false,true))],'Nothing waiting. Nice.')}</div>
+     ...tasks.map(x=>x.u?subRow(x.e,x.u,true):taskRow(x.e,false,true))],'Nothing waiting. Nice.')}</div>
   <div><h3>Latest</h3>${listOf(live().filter(e=>e.type!=='task').sort(byDateDesc).slice(0,6),'Nothing recorded yet. Tap the green microphone.')}</div></div>`;
 }
 function vSales(){
@@ -1039,37 +1070,142 @@ function vOut(){
 }
 /* ---------- to-do: priorities, categories, repeating tasks, "hide until", steps, coming-up pop-up
    (the same rules as the Nudge to-do app, stored in the Sheet's To-do tab) ---------- */
-const PCOL={1:'#c0392b',2:'#d9822b',3:'#3b7dd8',4:'#a7a394'};
+/* priority colours, as in Nudge: 1 red, 2 orange, 3 yellow, 4 blue; a subtask's shade also depends on its task's priority */
+const STOPS=[[0,[198,40,40]],[1.25,[239,132,23]],[2.5,[233,196,64]],[3.75,[52,101,164]]];
+function prioColor(x){x=Math.max(0,Math.min(3.75,x));for(let i=1;i<STOPS.length;i++)if(x<=STOPS[i][0]){const a=STOPS[i-1],b=STOPS[i],f=(x-a[0])/(b[0]-a[0]);return'rgb('+a[1].map((v,k)=>Math.round(v+(b[1][k]-v)*f)).join(',')+')'}return'rgb(52,101,164)'}
+const PCOL={1:prioColor(0),2:prioColor(1.25),3:prioColor(2.5),4:prioColor(3.75)};
+function prioPick(fn,cur,base){return `<div class="ppick" role="group" aria-label="Priority">${[1,2,3,4].map(n=>{const x=base!=null?(n-1)+(base-1)/4:(n-1)*1.25;return `<button type="button" class="pp ${cur===n?'on':''}" style="--pc:${prioColor(x)};--pt:${x>1.6&&x<3.2?'#2a2200':'#fff'}" onclick="${fn(n)}">${n}${n===1?' top':n===4?' low':''}</button>`}).join('')}</div>`}
 const prio=e=>{const p=+e.priority;return p>=1&&p<=4?p:4};
 const taskCat=e=>(e.category&&e.category!=='Other')?String(e.category).trim()||'Business':'Business';
 const catNames=()=>[...new Set(['Business','Personal',...ofType('task').map(taskCat)])];
 const parked=e=>e.status!=='done'&&!!e.later&&e.later>today();
-const subsOf=e=>Array.isArray(e.subs)?e.subs:[];
+/* subtasks: each has its own title, priority, due date and time, hide-until date and notes, and shows up on its own in the lists */
+const sid=()=>'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const subsOf=e=>{if(!Array.isArray(e.subs))return[];for(const u of e.subs)if(!u.id)u.id=sid();return e.subs};
+const subPrio=(e,u)=>{const p=+u.priority;return p>=1&&p<=4?p:prio(e)};
+const subParked=u=>!u.done&&!!u.later&&u.later>today();
+const openSubs=e=>subsOf(e).filter(u=>!u.done);
+const sortedOpenSubs=e=>subsOf(e).map((u,k)=>({u,k})).filter(x=>!x.u.done).sort((a,b)=>subPrio(e,a.u)-subPrio(e,b.u)||a.k-b.k).map(x=>x.u);
+const score=(e,u)=>u?(subPrio(e,u)-1)+(prio(e)-1)/4:(prio(e)-1)*1.25;   // lower = higher on the list
+const cut=t=>String(t||'').slice(0,60);
+const isDay=v=>/^\d{4}-\d\d-\d\d$/.test(String(v||''));
+function cleanSubs(d){return subsOf(d).filter(u=>String(u.title||'').trim()).map(u=>{const o={id:u.id,title:String(u.title).trim().slice(0,300),done:!!u.done},p=+u.priority;
+  if(p>=1&&p<=4)o.priority=p;if(isDay(u.date))o.date=u.date;if(o.date&&clock(u.time))o.time=clock(u.time);if(isDay(u.later))o.later=u.later;
+  if(String(u.note||'').trim())o.note=String(u.note).slice(0,5000);if(o.done&&u.doneAt)o.doneAt=u.doneAt;return o})}
+function taskTidy(d){d.time=d.date?clock(d.time):'';d.remind=(d.date&&+d.remind>0)?+d.remind:'';d.category=taskCat(d);d.priority=prio(d);d.repeat=+d.repeat||0;d.subs=cleanSubs(d);if(!d.repeat)d.lead='';d.note=String(d.note||'').slice(0,20000)}
 const REPEATS=[[0,'Does not repeat'],[1,'Every month'],[3,'Every 3 months'],[6,'Every 6 months'],[12,'Every year'],[24,'Every 2 years']];
 // days before the due date that a repeating task comes back on the list: her own number, else by how often it repeats
 const leadOf=e=>(e.lead!==''&&e.lead!=null&&!isNaN(+e.lead))?+e.lead:(+e.repeat===1?3:+e.repeat===3?7:+e.repeat>=24?21:14);
 const addMonthsIso=(s,n)=>{const d=fromIso(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
-const taskOrder=(a,b)=>prio(a)-prio(b)||((+a.rank||1e9)-(+b.rank||1e9))||(a.date||'9999').localeCompare(b.date||'9999')||String(a.title).localeCompare(String(b.title));
+const taskTie=(a,b)=>((+a.rank||1e9)-(+b.rank||1e9))||(a.date||'9999').localeCompare(b.date||'9999')||String(a.title).localeCompare(String(b.title));
+const taskOrder=(a,b)=>prio(a)-prio(b)||taskTie(a,b);
 const openTasks=()=>ofType('task').filter(e=>e.status!=='done');
 let todoQuery='',showLater=false,popOpen=false,duePopDone=false;
-const todoHit=e=>{const q=todoQuery.trim().toLowerCase();return facetTest(FS.todo,F_TODO)(e)&&(!q||[e.title,e.note,e.party,taskCat(e),...subsOf(e).map(s=>s.title)].join(' ').toLowerCase().includes(q))};
+const todoHit=e=>{const q=todoQuery.trim().toLowerCase();return facetTest(FS.todo,F_TODO)(e)&&(!q||[e.title,e.note,e.party,taskCat(e),...subsOf(e).map(s=>s.title+' '+(s.note||''))].join(' ').toLowerCase().includes(q))};
 const todoList=()=>openTasks().filter(e=>!parked(e)&&todoHit(e)).sort(taskOrder);
+/* every open task and subtask in one order: a task with subtasks to do is shown as those subtasks */
+function rankedItems(all){const it=[];openTasks().filter(e=>!parked(e)&&(all||todoHit(e))).forEach(e=>{const a=sortedOpenSubs(e).filter(u=>!subParked(u));
+    if(a.length)a.forEach((u,i)=>it.push({e,u,i}));else if(!openSubs(e).length)it.push({e,u:null,i:0})});
+  it.forEach(x=>x.sc=score(x.e,x.u));return it.sort((a,b)=>a.sc-b.sc||taskTie(a.e,b.e)||a.i-b.i)}
+
+/* ---- each to-do's own history, on this device: undo and redo step through one change at a time ---- */
+const HKEY='baklavaBooks.thist';let TH=null;
+const thLoad=()=>{if(!TH){try{TH=JSON.parse(localStorage.getItem(HKEY))||{}}catch(e){TH={}}}return TH};
+function thSave(){const liveIds=new Set(S.entries.filter(e=>e.type==='task'&&!e.deleted).map(e=>e.id));for(const k in TH)if(!liveIds.has(k))delete TH[k];
+  let t=JSON.stringify(TH);while(t.length>1500000){const ks=Object.keys(TH).sort((a,b)=>((TH[a].v[TH[a].v.length-1]||{}).at||0)-((TH[b].v[TH[b].v.length-1]||{}).at||0));if(ks.length<2)break;delete TH[ks[0]];t=JSON.stringify(TH)}
+  try{localStorage.setItem(HKEY,t)}catch(e){}}
+const snap=e=>{const o=Object.assign({},e);delete o.updatedAt;delete o.synced;delete o.hints;delete o.said;delete o.noteId;return JSON.stringify(o)};
+/* the one thing that differs between two saved versions, or '*' when several do */
+function diffKey(x,y){const a=JSON.parse(x),b=JSON.parse(y),out=[];for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(JSON.stringify(a[k])!==JSON.stringify(b[k]))out.push(k);
+  if(out.length!==1)return'*';if(out[0]!=='subs')return out[0];
+  const A=a.subs||[],B=b.subs||[];if(A.length!==B.length)return'subs*';const ch=[];
+  A.forEach((u,i)=>{const v=B[i];if(JSON.stringify(u)===JSON.stringify(v))return;if(u.id!==v.id){ch.push('');return}
+    const f=[...new Set([...Object.keys(u),...Object.keys(v)])].filter(k=>JSON.stringify(u[k])!==JSON.stringify(v[k]));ch.push(f.length===1&&/^(title|note)$/.test(f[0])?'subs/'+u.id+'/'+f[0]:'')});
+  return ch.length===1&&ch[0]?ch[0]:'subs*'}   // subs/<id>/title or /note = typing in one subtask's text box; subs* = anything else in the subtasks
+function histLabel(b,a){const q='“'+cut((a||b).title||'to-do')+'”';if(!b)return'Added '+q;
+  if(b.status!=='done'&&a.status==='done')return'Finished '+q;if(b.status==='done'&&a.status!=='done')return'Put back '+q;
+  if(a.roundAt&&a.roundAt!==b.roundAt&&a.date!==b.date)return'Done for now '+q;
+  const bs={};(b.subs||[]).forEach(u=>bs[u.id]=u);
+  const sd=(a.subs||[]).find(u=>u.done&&bs[u.id]&&!bs[u.id].done);if(sd)return'Finished subtask “'+cut(sd.title)+'”';
+  const gone=(b.subs||[]).find(u=>!(a.subs||[]).some(v=>v.id===u.id));if(gone)return'Removed subtask “'+cut(gone.title)+'”';
+  const add=(a.subs||[]).find(u=>!bs[u.id]);if(add)return'Added subtask “'+cut(add.title)+'”';
+  const k=diffKey(JSON.stringify(b),JSON.stringify(a)),N={title:'the title',priority:'the priority',date:'the due date',time:'the time',note:'the notes',later:'the hide-until date',repeat:'the repeat',lead:'the heads-up',category:'the category',remind:'the reminder',rank:'the order',party:'who it is about'};
+  return'Changed '+(N[k]||(k.indexOf('subs')===0?'a subtask':'several things'))+' of '+q}
+function recT(id,before,after){if(before===after)return;const H=thLoad(),h=H[id]||(H[id]={v:[],i:-1}),cur=h.v[h.i],now=Date.now();
+  if(cur&&cur.d===after)return;
+  h.v=h.v.slice(0,h.i+1);                                   // a new change drops anything she had stepped back past
+  if(before&&(!cur||cur.d!==before))h.v.push({d:before,at:0,l:''});
+  const last=h.v[h.v.length-1],prev=h.v.length>1?h.v[h.v.length-2]:null,k1=prev&&last?diffKey(prev.d,last.d):'',k2=last?diffKey(last.d,after):'';
+  // only typing in the same text box within 4 seconds stays one step; a date, priority, tick or new subtask is always its own step
+  if(last&&last.at&&prev&&now-last.at<4000&&k1===k2&&/^(title|note|subs\/)/.test(k2)){last.d=after;last.at=now}
+  else h.v.push({d:after,at:now,l:histLabel(before?JSON.parse(before):null,JSON.parse(after))});
+  while(h.v.length>40)h.v.shift();h.i=h.v.length-1;thSave()}
+function tStep(id,dir){const h=thLoad()[id],e=S.entries.find(x=>x.id===id);if(!h||!e)return;const j=h.i+dir;if(j<0||j>=h.v.length)return;
+  const from=h.v[h.i];h.i=j;const data=JSON.parse(h.v[j].d);for(const k of Object.keys(e))delete e[k];Object.assign(e,data,{id});thSave();
+  const open=draft&&draft.id===id;if(open){draft=JSON.parse(JSON.stringify(e));draft.hints=[]}
+  touch(e);if(open)showForm();if(popOpen)showDuePop();
+  toast((dir<0?'Undone: ':'Redone: ')+((dir<0?from.l:h.v[j].l)||'a change'))}
+function thPaint(){const u=$('#tUndo'),r=$('#tRedo');if(!u||!r||!draft)return;const h=thLoad()[draft.id],n=h?h.v.length:0,i=h?h.i:0;u.disabled=!(n&&i>0);r.disabled=!(n&&i<n-1);
+  u.title=u.disabled?'Nothing to undo in this to-do':'Undo: '+(h.v[i].l||'last change');r.title=r.disabled?'Nothing to redo in this to-do':'Redo: '+(h.v[i+1].l||'next change');
+  u.setAttribute('aria-label',u.title);r.setAttribute('aria-label',r.title)}
+/* an open, already saved to-do: every change is saved at once (no Save button), as one step of its history */
+function taskAuto(){const d=draft;if(!d||d.type!=='task'||!d.id)return;const i=S.entries.findIndex(e=>e.id===d.id);if(i<0||S.entries[i].deleted)return;
+  const cur=S.entries[i],before=snap(cur);
+  if(!String(d.title||'').trim())d.title=cur.title;                       // an emptied title goes back to what it was
+  subsOf(d).forEach(u=>{if(!String(u.title||'').trim()){const o=subsOf(cur).find(x=>x.id===u.id);if(o)u.title=o.title}});
+  const n=JSON.parse(JSON.stringify(d));taskTidy(n);delete n.hints;delete n.said;delete n.noteId;
+  const after=snap(n),c2=JSON.parse(before);taskTidy(c2);const b2=snap(c2);if(after===before||b2===after)return;
+  const h0=thLoad()[n.id];if(h0&&h0.v[h0.i]&&h0.v[h0.i].d===before)h0.v[h0.i].d=b2;      // compare like with like: both tidied the same way
+  n.updatedAt=stamp();n.synced=false;S.entries[i]=n;recT(n.id,b2,after);save();render();syncNow();thPaint()}
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#sheetCard'))taskAuto()});
+let subOpen={},subArm='',openFromSub='',sheetFor='',noteWhole=false,askOpen=false,askBack=false,tickArm={id:'',at:0};
+/* the open to-do gets a frame in the list behind it (a frame only: a fill would look like a priority colour) */
+function markOpen(){document.querySelectorAll('.item.picked').forEach(x=>x.classList.remove('picked'));
+  if(!draft||draft.type!=='task'||!draft.id||!$('#sheet').classList.contains('open'))return;
+  document.querySelectorAll('#main .item[data-tid="'+draft.id+'"]').forEach(x=>{if((x.dataset.sid||'')===(openFromSub||''))x.classList.add('picked')})}
+function fitNote(el){el.style.height='auto';const lim=Math.round(innerHeight*.6),whole=el.id==='tnote'&&noteWhole,need=el.scrollHeight+2;el.style.height=(whole?need:Math.min(need,lim))+'px';
+  if(el.id==='tnote'){const b=$('#noteAll');if(b){b.style.display=need>lim?'':'none';b.textContent=noteWhole?'Make the box smaller':'Show the whole note'}}}
+function fitNotes(){document.querySelectorAll('#sheetCard textarea.note').forEach(fitNote)}
+
+const nextRound=e=>{let next=addMonthsIso(e.date||today(),+e.repeat);while(next<=today())next=addMonthsIso(next,+e.repeat);
+  let back=iso(addDays(fromIso(next),-leadOf(e)));if(back<=today())back=iso(addDays(new Date(),1));return[next,back]};
 function toggleTask(id){
-  const e=S.entries.find(x=>x.id===id);
-  if(e.status!=='done'&&+e.repeat>0){            // a repeating task is not finished for good: it moves to its next date
-    let next=addMonthsIso(e.date||today(),+e.repeat);while(next<=today())next=addMonthsIso(next,+e.repeat);
-    let back=iso(addDays(fromIso(next),-leadOf(e)));if(back<=today())back=iso(addDays(new Date(),1));
-    e.date=next;e.later=back;e.subs=subsOf(e).map(s=>({title:s.title,done:false}));touch(e);if(popOpen)showDuePop();
-    toast(`Done for now. Due again ${nice(next)}, back on your list ${nice(back)}`);return}
-  e.status=e.status==='done'?'open':'done';touch(e);if(popOpen)showDuePop();
+  const e=S.entries.find(x=>x.id===id);if(!e)return;
+  if(e.status!=='done'){
+    // a repeating to-do that was already ticked for this round does not move another period ahead
+    if(+e.repeat>0&&e.roundAt&&parked(e)){toast(`Already done for this round. It comes back ${nice(e.later)}`);return}
+    const n=openSubs(e).length;
+    if(n&&!(tickArm.id===id&&Date.now()-tickArm.at<15000)){tickArm={id,at:Date.now()};toast(`This has ${n} open subtask${n===1?'':'s'}. Tap the circle again to close it and all of them`);return}
+    tickArm={id:'',at:0};
+    if(+e.repeat>0){askRepeat(id);return}}
+  taskDone(id);
 }
+function askRepeat(id){const e=S.entries.find(x=>x.id===id),rp=REPEATS.find(r=>r[0]===+e.repeat),back=popOpen,next=nextRound(e)[0];
+  sheet(head('Finished?')+`<p style="margin-top:0">“${esc(e.title)}” repeats ${rp?rp[1].toLowerCase():'regularly'}. Is this finished for this time only, or for good?</p>
+    <button class="btn primary block" style="margin-bottom:8px" onclick="taskDone('${id}','once')">Just this time: bring it back next time (due ${nice(next)})</button>
+    <button class="btn block" style="margin-bottom:8px" onclick="taskDone('${id}','stop')">Done for good: stop repeating</button>
+    <button class="btn block" onclick="closeAsk()">Cancel</button>`);askOpen=true;askBack=back}
+function closeAsk(){if(!askOpen)return;askOpen=false;if(askBack)showDuePop();else closeSheet()}
+function taskDone(id,how){
+  const e=S.entries.find(x=>x.id===id);if(!e)return;const b=snap(e);let msg;
+  if(e.status!=='done'&&+e.repeat>0&&how!=='stop'){            // a repeating task is not finished for good: it moves to its next date
+    const [next,back]=nextRound(e);
+    e.date=next;e.later=back;e.roundAt=today();e.subs=subsOf(e).map(u=>{const o=Object.assign({},u,{done:false});delete o.doneAt;return o});
+    msg=`Done for now: “${cut(e.title)}”. It repeats, so it comes back ${nice(back)} (due ${nice(next)})`}
+  else{if(how==='stop'){e.repeat=0;e.lead=''}const was=e.status==='done';e.status=was?'open':'done';msg=(was?'Put back “':'Finished “')+cut(e.title)+'”'}
+  recT(id,b,snap(e));closeAsk();touch(e);if(popOpen)showDuePop();toastUndo(msg,()=>tStep(id,-1));
+}
+function formDone(){const id=draft&&draft.id;if(!id)return;closeSheet();const e=S.entries.find(x=>x.id===id);if(e&&e.status!=='done'&&openSubs(e).length)tickArm={id,at:Date.now()};toggleTask(id)}
+function toggleSub(id,subId){const e=S.entries.find(x=>x.id===id);if(!e)return;const u=subsOf(e).find(x=>x.id===subId);if(!u)return;const b=snap(e);
+  u.done=!u.done;if(u.done)u.doneAt=Date.now();else delete u.doneAt;recT(id,b,snap(e));touch(e);if(popOpen)showDuePop();
+  toastUndo((u.done?'Finished subtask “':'Put back subtask “')+cut(u.title)+'”',()=>tStep(id,-1))}
 function moveTask(id,dir){
-  const L=todoList(),i=L.findIndex(e=>e.id===id),a=L[i],b=L[i+dir];if(!a||!b)return;
+  const L=todoList(),i=L.findIndex(e=>e.id===id),a=L[i],b=L[i+dir];if(!a||!b)return;const was=snap(a);
   const pb=prio(b),g=openTasks().filter(e=>e!==a&&prio(e)===pb).sort(taskOrder),at=g.indexOf(b);
   if(prio(a)!==pb){a.priority=pb;g.splice(dir<0?at+1:at,0,a)}      // crossing into the next priority: join it at the near end
   else g.splice(dir<0?at:at+1,0,a);
   g.forEach((e,n)=>{if(+e.rank!==n+1||e===a){e.rank=n+1;e.updatedAt=stamp();e.synced=false}});
-  save();render();syncNow();
+  recT(a.id,was,snap(a));save();render();syncNow();
 }
 // a to-do's time of day: stored as "14:00", shown as "2:00 PM"
 const clock=v=>{const m=String(v||'').match(/^\s*(\d{1,2}):(\d{2})/);return(m&&+m[1]<24&&+m[2]<60)?('0'+(+m[1])).slice(-2)+':'+m[2]:''};
@@ -1078,19 +1214,37 @@ const REMINDS=[[15,'15 minutes before'],[30,'30 minutes before'],[60,'1 hour bef
 function remindOpts(d){const o=[['','Standard (9 AM that day, or 1 hour before a set time)']].concat(REMINDS);const r=+d.remind||0;
   if(r>0&&!REMINDS.some(x=>x[0]===r))o.push([r,r%1440===0?(r/1440)+' days before':r%60===0?(r/60)+' hours before':r+' minutes before']);return o}
 function dueTxt(e){if(!e.date)return'';const n=dd(e.date,today()),at=clock(e.time)?' at '+niceClock(e.time):'';return e.status==='done'?nice(e.date)+at:n<0?'Was due '+nice(e.date)+at:n===0?'Due today'+at:'Due '+nice(e.date)+at}
-function taskRow(e,arrows,noCheck){   // noCheck: the Home list has no tick circle, so a stray tap cannot close a to-do
+function taskRow(e,arrows,noCheck,num){   // noCheck: the Home list has no tick circle, so a stray tap cannot close a to-do
   const done=e.status==='done',late=!done&&e.date&&e.date<today(),ss=subsOf(e),sd=ss.filter(s=>s.done).length,rp=REPEATS.find(r=>r[0]===+e.repeat);
-  const meta=[+e.repeat>0?'↻ '+(rp?rp[1].toLowerCase():'repeats'):'',ss.length?`${sd}/${ss.length} steps`:'',taskCat(e)!=='Business'?esc(taskCat(e)):'',e.party?esc(e.party):'',parked(e)?'hidden until '+nice(e.later):''].filter(Boolean).join(' · ');
-  return `<div class="item" data-swipe="entry:${e.id}" style="touch-action:pan-y;border-left:5px solid ${done?'transparent':PCOL[prio(e)]}">${noCheck?'':`<button class="check ${done?'done':''}" onclick="toggleTask('${e.id}')" aria-label="Done">${done?'✓':''}</button>`}<button class="mid" style="border:0;background:none;text-align:left;padding:0;color:inherit;font:inherit" onclick="editEntry('${e.id}')"><div class="t" style="white-space:normal;${done?'text-decoration:line-through;color:var(--muted)':''}">${esc(e.title)}</div><div class="s"><span style="${late?'color:var(--red);font-weight:600':''}">${dueTxt(e)}</span>${dueTxt(e)&&meta?' · ':''}${meta}</div></button>${arrows===true?`<span style="display:flex;flex-direction:column;flex:none"><button class="x" style="padding:2px 8px" onclick="moveTask('${e.id}',-1)" aria-label="Move up">↑</button><button class="x" style="padding:2px 8px" onclick="moveTask('${e.id}',1)" aria-label="Move down">↓</button></span>`:''}</div>`}
+  const meta=[num?'#'+num:'',+e.repeat>0?'↻ '+(rp?rp[1].toLowerCase():'repeats'):'',ss.length?`${sd}/${ss.length} subtasks`:'',taskCat(e)!=='Business'?esc(taskCat(e)):'',e.party?esc(e.party):'',parked(e)?'hidden until '+nice(e.later):''].filter(Boolean).join(' · ');
+  return `<div class="item prow${done?' isdone':''}" data-tid="${e.id}" data-swipe="entry:${e.id}" style="touch-action:pan-y;--pc:${prioColor(score(e))}">${noCheck?'':`<button class="check ${done?'done':''}" onclick="toggleTask('${e.id}')" aria-label="Done">${done?'✓':''}</button>`}<button class="mid" style="border:0;background:none;text-align:left;padding:0;color:inherit;font:inherit" onclick="editEntry('${e.id}')"><div class="t" style="white-space:normal;${done?'text-decoration:line-through;color:var(--muted)':''}">${esc(e.title)}</div><div class="s"><span style="${late?'color:var(--red);font-weight:600':''}">${dueTxt(e)}</span>${dueTxt(e)&&meta?' · ':''}${meta}</div></button>${arrows===true?`<span style="display:flex;flex-direction:column;flex:none"><button class="x" style="padding:2px 8px" onclick="moveTask('${e.id}',-1)" aria-label="Move up">↑</button><button class="x" style="padding:2px 8px" onclick="moveTask('${e.id}',1)" aria-label="Move down">↓</button></span>`:''}</div>`}
+const subDue=u=>dueTxt({date:u.date,time:u.time,status:u.done?'done':'open'});
+/* a subtask as its own row; under: it sits right under its task in the list, so the task is not named again */
+function subRow(e,u,noCheck,under,num){
+  const done=!!u.done,late=!done&&u.date&&u.date<today(),due=subDue(u);
+  const meta=[num?'#'+num:'','Priority '+subPrio(e,u),under?'':'Part of: '+esc(e.title),subParked(u)?'hidden until '+nice(u.later):''].filter(Boolean).join(' · ');
+  return `<div class="item prow${done?' isdone':''}" data-tid="${e.id}" data-sid="${u.id}" style="touch-action:pan-y;--pc:${prioColor(score(e,u))}${under?';padding-left:38px':''}">${noCheck?'':`<button class="check ${done?'done':''}" onclick="toggleSub('${e.id}','${u.id}')" aria-label="Done">${done?'✓':''}</button>`}<button class="mid" style="border:0;background:none;text-align:left;padding:0;color:inherit;font:inherit" onclick="editEntry('${e.id}','${u.id}')"><div class="t" style="white-space:normal;${done?'text-decoration:line-through;color:var(--muted)':''}">${esc(u.title)}</div><div class="s"><span style="${late?'color:var(--red);font-weight:600':''}">${due}</span>${due&&meta?' · ':''}${meta}</div></button></div>`}
+/* a subtask inside the open to-do: a closed line until it is tapped, then its own fields */
+function subCard(d,u,j,n){const open=!!subOpen[u.id],i=`'${u.id}'`,due=subDue(u);
+  return `<div class="subc" data-sub="${u.id}" style="--pc:${prioColor(score(d,u))}"><div class="row" style="gap:8px"><button class="check" onclick="subT(${i})" aria-label="Subtask done"></button>
+    <button class="subh" onclick="subToggle(${i})" aria-expanded="${open}"><div class="t">${esc(u.title)}</div><div class="s">${[due,'Priority '+subPrio(d,u),subParked(u)?'hidden until '+nice(u.later):'',u.note?'Notes':''].filter(Boolean).join(' · ')}</div></button>
+    <span style="display:flex;flex-direction:column;flex:none"><button class="x" style="padding:2px 8px" onclick="subMove(${i},-1)" ${j?'':'disabled'} aria-label="Move up">↑</button><button class="x" style="padding:2px 8px" onclick="subMove(${i},1)" ${j<n-1?'':'disabled'} aria-label="Move down">↓</button></span></div>
+    ${open?`<div style="margin-top:8px"><label class="f" style="margin-top:0">Subtask</label><input class="in" value="${esc(u.title)}" oninput="subSet(${i},'title',this.value)">
+    <label class="f">Subtask priority</label>${prioPick(p=>`subSet(${i},'priority',${p},1)`,subPrio(d,u),prio(d))}
+    <div class="row" style="gap:8px;align-items:flex-end"><div style="flex:1;min-width:0"><label class="f">Due</label><input class="in" type="date" value="${u.date||''}" onchange="subSet(${i},'date',this.value)"></div><div style="flex:1;min-width:0"><label class="f">Time</label><input class="in" type="time" value="${clock(u.time)}" onchange="subSet(${i},'time',this.value)"></div></div>
+    <label class="f">Hide until (optional)</label><input class="in" type="date" value="${u.later||''}" onchange="subSet(${i},'later',this.value)">
+    <label class="f">Notes</label><textarea class="in note" maxlength="5000" oninput="subSet(${i},'note',this.value);fitNote(this)">${esc(u.note||'')}</textarea>
+    <button class="btn sm danger" style="margin-top:8px" onclick="subDel(${i})">${subArm===u.id?'Tap again to remove':'Remove subtask'}</button></div>`:''}</div>`}
 const autoRow=a=>`<button class="item" onclick="openEntry('${a.id}')"><span class="dot ${a.kind==='pay'?'expense':'purchase'}">${a.kind==='pay'?'$':'✉'}</span><div class="mid"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.sub)}</div></div></button>`;
 /* "coming up" pop-up: once each time the app is opened, every open task due within 7 days or already overdue */
-const dueSoon=()=>openTasks().filter(e=>e.date&&dd(e.date,today())<=7).sort((a,b)=>a.date.localeCompare(b.date)||taskOrder(a,b));
+const dueSoon=()=>{const w=d=>d&&dd(d,today())<=7,it=[];openTasks().forEach(e=>{if(w(e.date))it.push({e,u:null,d:e.date,t:clock(e.time)||'99:99'});openSubs(e).forEach(u=>{if(w(u.date))it.push({e,u,d:u.date,t:clock(u.time)||'99:99'})})});
+  return it.sort((a,b)=>a.d.localeCompare(b.d)||a.t.localeCompare(b.t)||score(a.e,a.u)-score(b.e,b.u))};
 const autoSoon=()=>autoTasks().filter(a=>a.kind==='pay'&&dd(a.date,today())<=7);
 function showDuePop(){
-  const l=dueSoon(),au=autoSoon(),late=l.filter(e=>e.date<today()).length;
-  sheet(head('Coming up in the next 7 days')+`<p class="muted small" style="margin-top:0">${l.length?`${l.length} task${l.length===1?'':'s'}${late?`, ${late} of them overdue`:''}. Tick one to finish it, or tap it to open it.`:'Nothing else due in the next 7 days.'}</p>
-    <div class="list">${l.map(e=>taskRow(e)).join('')}</div>${au.length?`<h3>From your books</h3><div class="list">${au.map(autoRow).join('')}</div>`:''}
-    <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn primary" onclick="closeSheet()">Got it</button></div>`);
+  const l=dueSoon(),au=autoSoon(),late=l.filter(x=>x.d<today()).length,got='<button class="btn primary sm" style="flex:none" onclick="closeSheet()">Got it</button>';
+  sheet(`<div class="sheet-head"><h2 style="margin:0">Coming up in the next 7 days</h2>${got}</div><p class="muted small" style="margin-top:0">${l.length?`${l.length} task${l.length===1?'':'s'}${late?`, ${late} of them overdue`:''}. Tick one to finish it, or tap it to open it.`:'Nothing else due in the next 7 days.'}</p>
+    <div class="list">${l.map(x=>x.u?subRow(x.e,x.u):taskRow(x.e)).join('')}</div>${au.length?`<h3>From your books</h3><div class="list">${au.map(autoRow).join('')}</div>`:''}
+    ${l.length+au.length>3?`<div class="row" style="margin-top:14px"><span class="grow"></span>${got}</div>`:''}`);
   popOpen=true;
 }
 function maybeDuePop(){
@@ -1098,32 +1252,42 @@ function maybeDuePop(){
   duePopDone=true;if(dueSoon().length||autoSoon().length)showDuePop();
 }
 function todoSearch(v){todoQuery=v;render();const s=$('#tq');if(s){s.focus();s.setSelectionRange(v.length,v.length)}}
-function subT(i){draft.subs[i].done=!draft.subs[i].done;showForm()}
-function subAdd(){draft.subs=subsOf(draft).concat([{title:'',done:false}]);showForm();const a=document.querySelectorAll('.subin');if(a.length)a[a.length-1].focus()}
-function subDel(i){draft.subs.splice(i,1);showForm()}
+const dSub=id=>subsOf(draft).find(u=>u.id===id);
+function subSet(id,k,v,re){const u=dSub(id);if(!u)return;u[k]=v;if(re){showForm();taskAuto()}}
+function subT(id){const u=dSub(id);if(!u)return;u.done=!u.done;if(u.done)u.doneAt=Date.now();else delete u.doneAt;showForm();taskAuto()}
+function subAdd(){const el=$('#subIn'),v=el?el.value.trim():'';if(!v)return;draft.subs=subsOf(draft).concat([{id:sid(),title:v.slice(0,300),done:false,priority:4}]);showForm();taskAuto();const a=$('#subIn');if(a)a.focus()}
+function subDel(id){if(subArm!==id){subArm=id;showForm();return}subArm='';draft.subs=subsOf(draft).filter(u=>u.id!==id);showForm();taskAuto()}
+function subToggle(id){subOpen[id]=!subOpen[id];subArm='';showForm()}
+function subMove(id,dir){const d=draft,O=sortedOpenSubs(d),i=O.findIndex(u=>u.id===id),u=O[i],y=O[i+dir];if(!u||!y)return;
+  const same=subPrio(d,y)===subPrio(d,u);if(!same)u.priority=subPrio(d,y);        // into the next priority first, then past it
+  const arr=d.subs;arr.splice(arr.indexOf(u),1);const at=arr.indexOf(y),before=same?dir<0:dir>0;arr.splice(before?at:at+1,0,u);showForm();taskAuto()}
 function vTodo(){
   const groups=facets(ofType('task'),F_TODO);facetKeep('todo',groups);
-  const open=todoList(),later=openTasks().filter(e=>parked(e)&&todoHit(e)).sort((a,b)=>a.later.localeCompare(b.later)),
-    done=ofType('task').filter(e=>e.status==='done'&&todoHit(e)).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))),auto=autoTasks();
+  const open=todoList(),auto=autoTasks(),live=openTasks().filter(todoHit);
+  const later=[...live.filter(parked).map(e=>({d:e.later,h:taskRow(e)})),...live.filter(e=>!parked(e)).flatMap(e=>openSubs(e).filter(subParked).map(u=>({d:u.later,h:subRow(e,u)})))].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>x.h);
+  const done=[...ofType('task').filter(e=>e.status==='done'&&todoHit(e)).map(e=>({at:String(e.updatedAt||''),h:taskRow(e)})),...live.flatMap(e=>subsOf(e).filter(u=>u.done).map(u=>({at:u.doneAt?new Date(u.doneAt).toISOString():'',h:subRow(e,u)})))].sort((a,b)=>b.at.localeCompare(a.at)).map(x=>x.h);
   let h=pageTop('To-do',`${open.length+auto.length} open`,`<button class="iconbtn" onclick="newDraft('task')" aria-label="Add a to-do" title="Add a to-do">${ico('plus')}</button>`)+
   `${tools('todo',{filter:groups,search:[todoQuery,'todoSearch(this.value)','Search your to-dos','tq']})}
-  <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>`;
-  if(todoMode==='list'){
-    h+=`<div class="two"><div><h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3>${capped('todo',open.map(e=>taskRow(e,true)),'Nothing on your list.')}
-    ${later.length?`<h3><a href="#" onclick="showLater=!showLater;render();return false" style="color:inherit;text-decoration:none">${showLater?'▾':'▸'} Hidden until later (${later.length})</a></h3>${showLater?`<div class="list">${later.map(e=>taskRow(e)).join('')}</div>`:''}`:''}
-    ${done.length?`<h3>Done</h3>${capped('done',done.map(e=>taskRow(e)),'')}`:''}</div>
+  <div class="seg" style="max-width:560px;margin-bottom:8px">${[['list','List'],['rank','Ranked'],['cal','Calendar']].map(([k,l])=>`<button class="${todoMode===k?'on':''}" onclick="todoMode='${k}';render()">${l}</button>`).join('')}</div>`;
+  if(todoMode!=='cal'){
+    const ranked=todoMode==='rank'?rankedItems():[];
+    h+=`<div class="two"><div>${todoMode==='rank'
+      ?`<h3 style="margin-top:0">All, ranked by priority <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— every task and subtask in one order</span></h3>${capped('rank',ranked.map((x,n)=>x.u?subRow(x.e,x.u,false,false,n+1):taskRow(x.e,false,false,n+1)),'Nothing on your list.')}`
+      :`<h3 style="margin-top:0">Your list <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— most important first; arrows change the order</span></h3>${capped('todo',open.map(e=>taskRow(e,true)+sortedOpenSubs(e).filter(u=>!subParked(u)).map(u=>subRow(e,u,false,true)).join('')),'Nothing on your list.')}`}
+    ${later.length?`<h3><a href="#" onclick="showLater=!showLater;render();return false" style="color:inherit;text-decoration:none">${showLater?'▾':'▸'} Hidden until later (${later.length})</a></h3>${showLater?`<div class="list">${later.join('')}</div>`:''}`:''}
+    ${done.length?`<h3>Done</h3>${capped('done',done,'')}`:''}</div>
     <div><h3 style="margin-top:0">From your books <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— these tick themselves off</span></h3>${capped('auto',auto.map(autoRow),'Everyone has paid and every invoice is sent.')}</div></div>`;
   }else{
     const [y,m]=calMonth.split('-').map(Number),first=new Date(y,m-1,1,12),start=addDays(first,-first.getDay());
-    const dated=openTasks().filter(e=>e.date&&todoHit(e)).sort(taskOrder),marks={};const add=(d,c)=>{(marks[d]=marks[d]||[]).push(c)};
-    dated.forEach(e=>add(e.date,PCOL[prio(e)]));auto.filter(a=>a.kind==='pay').forEach(a=>add(a.date,'var(--red)'));ofType('sale').forEach(e=>{if(!(marks[e.date]||[]).includes('var(--green2)'))add(e.date,'var(--green2)')});
-    let cells='';for(let i=0;i<42;i++){const d=iso(addDays(start,i));if(i>=35&&d.slice(0,7)!==calMonth)break;const lateDay=d<today()&&dated.some(e=>e.date===d);
+    const dated=openTasks().filter(e=>e.date&&todoHit(e)).sort(taskOrder),dsubs=live.flatMap(e=>openSubs(e).filter(u=>u.date).map(u=>({e,u}))),marks={};const add=(d,c)=>{(marks[d]=marks[d]||[]).push(c)};
+    dated.forEach(e=>add(e.date,PCOL[prio(e)]));dsubs.forEach(x=>add(x.u.date,prioColor(score(x.e,x.u))));auto.filter(a=>a.kind==='pay').forEach(a=>add(a.date,'var(--red)'));ofType('sale').forEach(e=>{if(!(marks[e.date]||[]).includes('var(--green2)'))add(e.date,'var(--green2)')});
+    let cells='';for(let i=0;i<42;i++){const d=iso(addDays(start,i));if(i>=35&&d.slice(0,7)!==calMonth)break;const lateDay=d<today()&&(dated.some(e=>e.date===d)||dsubs.some(x=>x.u.date===d));
       cells+=`<button class="${d.slice(0,7)!==calMonth?'out ':''}${d===today()?'today ':''}${d===calDay?'sel':''}" onclick="calDay='${d}';render()"><span style="${lateDay&&d!==calDay?'color:var(--red);font-weight:700':''}">${+d.slice(8)}</span><span class="pips">${(marks[d]||[]).slice(0,4).map(c=>`<i style="background:${c}"></i>`).join('')}</span></button>`}
-    const dayItems=[...dated.filter(e=>e.date===calDay).map(e=>taskRow(e)),...auto.filter(a=>a.date===calDay).map(autoRow),...ofType('sale').filter(e=>e.date===calDay).map(rowHtml)];
-    const shift=n=>{const d=new Date(y,m-1+n,1);return iso(d).slice(0,7)},lateN=dated.filter(e=>e.date<today()).length,dot=c=>`<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c}"></i>`;
+    const dayItems=[...dated.filter(e=>e.date===calDay).map(e=>taskRow(e)),...dsubs.filter(x=>x.u.date===calDay).map(x=>subRow(x.e,x.u)),...auto.filter(a=>a.date===calDay).map(autoRow),...ofType('sale').filter(e=>e.date===calDay).map(rowHtml)];
+    const shift=n=>{const d=new Date(y,m-1+n,1);return iso(d).slice(0,7)},lateN=dated.filter(e=>e.date<today()).length+dsubs.filter(x=>x.u.date<today()).length,dot=c=>`<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c}"></i>`;
     h+=`<div class="two"><div class="card"><div class="row" style="margin-bottom:10px"><button class="btn sm" onclick="calMonth='${shift(-1)}';render()">‹</button><b class="grow" style="text-align:center">${first.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</b><button class="btn sm" onclick="calMonth='${shift(1)}';render()">›</button></div>
     <div class="cal">${['S','M','T','W','T','F','S'].map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
-    <div class="small muted" style="margin-top:10px">Each dot is a to-do in its priority colour: ${dot(PCOL[1])} 1 &nbsp;${dot(PCOL[2])} 2 &nbsp;${dot(PCOL[3])} 3 &nbsp;${dot(PCOL[4])} 4 &nbsp;·&nbsp; ${dot('var(--green2)')} delivery &nbsp;${dot('var(--red)')} payment due${lateN?`<br>${lateN} to-do${lateN===1?' is':'s are'} past due: those days have a red number.`:''}</div></div>
+    <div class="small muted" style="margin-top:10px">Each dot is a to-do or subtask in its priority colour: ${dot(PCOL[1])} 1 &nbsp;${dot(PCOL[2])} 2 &nbsp;${dot(PCOL[3])} 3 &nbsp;${dot(PCOL[4])} 4 &nbsp;·&nbsp; ${dot('var(--green2)')} delivery &nbsp;${dot('var(--red)')} payment due${lateN?`<br>${lateN} to-do${lateN===1?' is':'s are'} past due: those days have a red number.`:''}</div></div>
     <div><h3 style="margin-top:0">${fromIso(calDay).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h3><div class="list">${dayItems.join('')||'<div class="empty">Nothing on this day.</div>'}</div></div></div>`;
   }
   return h;
@@ -1230,9 +1394,16 @@ function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader()
 /* ---------- Google Sheet sync (two-way; newest change wins) ---------- */
 const itemsText=a=>(a||[]).map(i=>`${i.qty} x ${i.product} @ ${i.price}`).join('; ');
 const textItems=t=>String(t||'').split(';').map(s=>s.match(/^\s*(-?[\d.]+)\s*x\s*(.+?)\s*@\s*\$?([\d.]+)\s*$/i)).filter(Boolean).map(m=>({qty:+m[1],product:m[2],price:+m[3]}));
-// steps are kept in one Sheet cell as plain text she can also edit by hand:  [x] Buy boxes; [ ] Call Ali
-const subsText=a=>(Array.isArray(a)?a:[]).map(s=>`[${s.done?'x':' '}] ${String(s.title).replace(/;/g,',')}`).join('; ');
-const textSubs=t=>String(t||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^\[\s*([xX✓]?)\s*\]\s*(.*)$/);return m?{title:m[2],done:!!m[1]}:{title:x,done:false}}).filter(s=>s.title);
+// subtasks are kept in one Sheet cell. Plain ones as text she can also edit by hand:  [x] Buy boxes; [ ] Call Ali
+// Once any subtask has its own priority, date or notes, the cell holds the full list instead (it starts with [{ ).
+const subPlain=u=>!u.priority&&!u.date&&!u.later&&!u.note;
+const subsText=a=>{a=Array.isArray(a)?a:[];if(a.every(subPlain))return a.map(s=>`[${s.done?'x':' '}] ${String(s.title).replace(/;/g,',')}`).join('; ');
+  const b=a.map(({id,title,done,priority,date,time,later,note,doneAt})=>({id,title,done:!!done,priority,date,time,later,note,doneAt}));let t=JSON.stringify(b);
+  while(t.length>45000){const big=b.filter(u=>u.note).sort((x,y)=>y.note.length-x.note.length)[0];if(!big)break;big.note=big.note.slice(0,Math.floor(big.note.length/2));t=JSON.stringify(b)}   // one Sheet cell holds 50,000 characters
+  return t};
+const textSubs=t=>{t=String(t||'');const a=t.indexOf('[{'),z=t.lastIndexOf('}]');
+  if(a>=0&&z>a){try{const j=JSON.parse(t.slice(a,z+2));if(Array.isArray(j))return j.filter(u=>u&&u.title).map(u=>Object.assign({},u,{title:String(u.title),done:!!u.done}))}catch(e){}}
+  return t.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^\[\s*([xX✓]?)\s*\]\s*(.*)$/);return m?{title:m[2],done:!!m[1]}:{title:x,done:false}}).filter(s=>s.title)};
 const toRow=e=>Object.assign({},e,{items:itemsText(e.items),deleted:e.deleted?'yes':'',subs:subsText(e.subs)});
 function fromRow(r){const e=Object.assign({},r);e.items=textItems(r.items);e.amount=+String(r.amount).replace(/[$,]/g,'')||0;e.miles=+r.miles||0;e.deleted=/^y/i.test(String(r.deleted||''));e.date=String(r.date||'').slice(0,10);e.paidDate=String(r.paidDate||'').slice(0,10);
   e.type=String(r.type||'sale').toLowerCase();e.status=String(r.status||'').toLowerCase();e.invoice=String(r.invoice||'none').toLowerCase();e.synced=true;
@@ -1483,6 +1654,7 @@ function render(){
   $('.fab').style.display='none';   // the record button now sits at the top right of every screen
   $('#side').innerHTML=`<div class="brand"><i>◆</i>Baklava Books</div>`+NAV.map(([k,l])=>`<button class="nav ${view===k?'on':''}" onclick="go('${k}')">${ico(k)}${l}</button>`).join('')+`<button class="micbtn rec" onclick="openRecord()">${ico('mic')}<span> Record something</span></button>`;
   $('#tabs').innerHTML=NAV.slice(0,6).map(([k,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')">${ico(k)}${l}</button>`).join('');
+  markOpen();
 }
 const HOSTED_URL='https://script.google.com/macros/s/AKfycby76vktowiziCU0x3ilyFb7F0OlD7U8SrFg2-2qB4V8M_PoCEFJowmSYyAPAEfDrKcU/exec';            // filled in by the Google script when it serves this page
 const HOSTED=HOSTED_URL.startsWith('https://');
