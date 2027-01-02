@@ -102,6 +102,8 @@ textarea.in{min-height:120px;resize:vertical}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .itemrow{display:grid;grid-template-columns:1fr 64px 84px 34px;gap:6px;margin-bottom:6px}
 .itemrow .x{border:0;background:none;color:var(--muted);font-size:20px}
+.prod{padding:10px 0;border-bottom:1px solid var(--line)} .prod:last-of-type{border-bottom:0}
+.prow{display:grid;grid-template-columns:1.2fr 1fr 1fr 34px;gap:6px;margin-top:6px;align-items:end} .prow label{font-size:12px;color:var(--muted);display:block;min-width:0} .prow .in{width:100%;margin-top:2px}
 .heard{background:var(--goldbg);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:6px}
 .micbtn{border:0;border-radius:14px;background:var(--green);color:#fff;padding:13px 18px;font-weight:650;display:flex;align-items:center;gap:8px}
 .micbtn.live{background:var(--red);animation:pulse 1.2s infinite}
@@ -725,11 +727,28 @@ function setInvoice(id,v){const e=S.entries.find(x=>x.id===id);e.invoice=v;touch
    The PDF also comes back here, so it can be handed to the phone's share sheet (WhatsApp, Mail, Messages) in the same session. */
 let invBusy=false;const invPdf={};
 const canShareFile=f=>{try{return !!(f&&navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){return false}};
-function emailInvoice(id){
-  const to=($('#invTo').value||'').trim(),e=S.entries.find(x=>x.id===id);
+let mailReady=null;   // the email she is looking at: {id,to}
+async function emailInvoice(id){
+  const to=($('#invTo').value||'').trim(),e=S.entries.find(x=>x.id===id),s=S.settings;
   if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)){toast('Type the customer\'s email address first');return}
-  if(!confirm('Send the invoice for '+e.party+' ('+money(e.amount)+') to '+to+'?'))return;
-  createInvoice(id,to)}
+  if(!s.sheetUrl){toast('Connect the Google Sheet first (Settings)');return}
+  if(!navigator.onLine){toast('No internet. Try again when you are online.');return}
+  if(invBusy)return;invBusy=true;toast('Getting the email ready…');
+  try{
+    await syncNow();   // business details and any change to this sale go up first
+    const res=await fetch(s.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:s.token,entries:e.synced?[]:[toRow(e)],invoice:{id,email:true,to,preview:true}})});
+    const out=await res.json();
+    if(!out.ok||!out.preview){alert('The email could not be prepared: '+(out.error||'something went wrong.'));return}
+    Object.assign(e,{invoiceNo:out.invoiceNo,invoiceDate:out.invoiceDate,invoiceFile:out.invoiceFile,invoiceSig:out.invoiceSig||'',invoiceSent:out.invoiceSent||'',invoice:out.invoice,updatedAt:out.updatedAt,synced:true});save();render();
+    const p=out.preview,row=(l,v,x)=>`<div class="small muted" style="margin-top:10px">${l}</div><div style="${x||''}">${esc(v)}</div>`;
+    mailReady={id,to};
+    sheet(head('Email to the customer')+`<p class="small muted" style="margin-top:0">This is the email exactly as it will go out. Nothing has been sent yet.</p>
+    ${p.again?`<div class="heard" style="margin-bottom:10px">${p.changed?'You sent this invoice before, and it has changed since. This email says it is a corrected copy that replaces the earlier one.':'You already sent this invoice to the customer. You can send it again: this email says it is another copy and that nothing has changed.'}</div>`:''}
+    <div class="card">${row('From',p.from)}${row('To',p.to)}${row('Subject',p.subject,'font-weight:600')}${row('Message',p.body,'white-space:pre-wrap')}<div class="small muted" style="margin-top:4px">(the Gold Leaf logo goes under the signature)</div>${row('Attached',p.file)}</div>
+    <div class="row" style="margin-top:14px"><button class="btn danger" onclick="openEntry('${e.id}')">Back, do not send</button><span class="grow"></span><button class="btn" onclick="sendMail()">Send now</button></div>`);
+  }catch(err){toast('Could not reach Google. Try again.')}finally{invBusy=false}
+}
+function sendMail(){const m=mailReady;mailReady=null;if(m)createInvoice(m.id,m.to)}
 async function createInvoice(id,emailTo){
   const e=S.entries.find(x=>x.id===id),s=S.settings;
   if(!s.sheetUrl){toast('Connect the Google Sheet first (Settings)');return}
@@ -775,8 +794,8 @@ function openEntry(id){
     ${e.invoiceFile?`<a class="btn" href="https://drive.google.com/file/d/${esc(e.invoiceFile)}/view" target="_blank" rel="noopener">Open PDF</a>`:''}</div>
   <p class="small muted" style="margin:8px 0 0">${e.invoiceFile?`Invoice ${esc(e.invoiceNo)} is saved in the Invoices folder in Google Drive. When this sale changes, the PDF is updated by itself at the next sync and keeps its number.${invPdf[e.id]?'':' To share it from here, tap Update invoice first.'}`:'Makes the PDF, gives it the next invoice number and saves it in the Invoices folder in Google Drive.'}</p>
   <label class="f" style="margin-top:14px">Email it to the customer</label>
-  <div class="row"><input class="in grow" id="invTo" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="customer@example.com" value="${esc((customer(e.party)||{}).email||'')}"><button class="btn" onclick="emailInvoice('${e.id}')">Send</button></div>
-  <p class="small muted" style="margin:6px 0 0">Sends the invoice PDF from the business Gmail and marks it Sent. The address is remembered for this customer.</p>`);
+  <div class="row"><input class="in grow" id="invTo" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="customer@example.com" value="${esc((customer(e.party)||{}).email||'')}"><button class="btn" onclick="emailInvoice('${e.id}')">Preview email</button></div>
+  <p class="small muted" style="margin:6px 0 0">Shows you the email first. Sending it is a second tap; it goes from the business Gmail with the PDF attached, the sale is marked Sent and the address is remembered for this customer.</p>`);
 }
 function printInvoice(id){
   const e=S.entries.find(x=>x.id===id);
@@ -1312,7 +1331,7 @@ function vReports(){
   `<div class="two"><div class="card"><h2>Profit and loss · ${repYear}</h2><table class="t">
     ${r('Sales — regular line',P.lines.Regular)}${r('Sales — vegan line',P.lines.Vegan)}${P.lines.Other?r('Sales — other',P.lines.Other):''}${r('Total sales',P.sales,'tot')}
     ${r('Baklava bought (cost of goods)',-P.cogs)}${r('Gross profit',P.sales-P.cogs,'tot')}
-    ${Object.entries(P.ex).map(([k,v])=>r(esc(k),-v)).join('')}${r(`Mileage — ${P.miles} mi × $${S.settings.mileRate}`,-P.mileAmt)}
+    ${Object.entries(P.ex).map(([k,v])=>r(esc(k),-v)).join('')}${r(`Mileage — ${P.miles} mi × $${(+S.settings.mileRate||0).toFixed(3).replace(/0$/,'')}`,-P.mileAmt)}
     ${r('Estimated profit',P.net,'tot')}</table>
     <p class="small muted" style="margin-bottom:0">Collected so far ${money(P.collected)} · still owed ${money(P.owed)}. Estimate only — the accountant decides the final treatment (unsold stock, mileage method, cash vs. accrual).</p></div>
   <div><div class="card"><h2>How customers paid</h2>${bars(P.methods)}</div>
@@ -1339,15 +1358,19 @@ function vSettings(){
   <div class="card" style="margin-top:12px"><h2>Backup</h2>
     <p class="small muted" style="margin-top:0">Once the Sheet is connected, Google makes a dated copy every night on its own. You can also save a copy by hand.</p>
     <div class="row wrap"><button class="btn" onclick="backup()">Save a backup file</button><label class="btn">Restore from file<input type="file" accept=".json" style="display:none" onchange="restore(this)"></label></div></div></div>
-  <div><div class="card"><h2>Products and prices</h2><table class="t"><tr><th>Name</th><th>Line</th><th class="r">Retail</th><th class="r">Store</th><th></th></tr>
-    ${S.products.map((p,i)=>`<tr><td><input value="${esc(p.name)}" onchange="setP(${i},'name',this.value)"></td><td><select onchange="setP(${i},'line',this.value)"><option ${p.line==='Regular'?'selected':''}>Regular</option><option ${p.line==='Vegan'?'selected':''}>Vegan</option></select></td>
-    <td style="width:74px"><input type="number" value="${p.retail}" onchange="setP(${i},'retail',+this.value)"></td><td style="width:74px"><input type="number" value="${p.wholesale}" onchange="setP(${i},'wholesale',+this.value)"></td><td style="width:26px"><button class="close" style="width:26px;height:26px;font-size:13px" onclick="S.products.splice(${i},1);cfg()">✕</button></td></tr>`).join('')}</table>
+  <div><div class="card"><h2>Products and prices</h2><p class="small muted" style="margin-top:0">Retail is the price for individuals, Store the price for stores. A price of 0 means no set price: you are asked for it each time.</p>
+    ${S.products.map((p,i)=>[p,i]).sort((x,y)=>String(x[0].name).localeCompare(String(y[0].name),'en',{sensitivity:'base',numeric:true})).map(([p,i])=>`<div class="prod"><input class="in" value="${esc(p.name)}" aria-label="Product name" onchange="setP(${i},'name',this.value.trim()||'New product')">
+      <div class="prow"><label>Line<select class="in" onchange="setP(${i},'line',this.value)"><option ${p.line==='Regular'?'selected':''}>Regular</option><option ${p.line==='Vegan'?'selected':''}>Vegan</option></select></label>
+      <label>Retail $<input class="in" type="number" inputmode="decimal" min="0" step="0.01" value="${p.retail}" onchange="setP(${i},'retail',Math.max(0,+this.value||0))"></label>
+      <label>Store $<input class="in" type="number" inputmode="decimal" min="0" step="0.01" value="${p.wholesale}" onchange="setP(${i},'wholesale',Math.max(0,+this.value||0))"></label>
+      <button class="close" aria-label="Remove this product" onclick="delP(${i})">✕</button></div></div>`).join('')}
     <button class="btn sm" style="margin-top:10px" onclick="S.products.push({name:'New product',line:'Regular',retail:0,wholesale:0});cfg()">+ Add product</button></div>
     ${S.settings.supplierUrl?`<div class="card"><h2>Sheet for the supplier</h2><div class="muted" style="margin-bottom:10px">A separate Google Sheet that lists only the pickups from the supplier and whether each is paid. It updates by itself and shows nothing else from the books, so it is the one to share with the supplier.</div><a class="btn sm" href="${esc(S.settings.supplierUrl)}" target="_blank" rel="noopener">Open the supplier sheet</a></div>`:''}
   </div></div>`;
 }
 function setS(k,v){S.settings[k]=v;S.settings.configAt=stamp();save();render()}
 function setP(i,k,v){S.products[i][k]=v;cfg()}
+function delP(i){const p=S.products[i];if(!p||!confirm('Remove "'+p.name+'" from the product list? Sales already recorded keep it.'))return;S.products.splice(i,1);cfg()}
 function setFee(m,k,v){S.fees=JSON.parse(JSON.stringify(S.fees||FEES0));S.fees[m][k]=v;cfg()}
 function cfg(){S.settings.configAt=stamp();save();render()}
 function clearAll(){if(!confirm('Remove everything stored on this device? (The Google Sheet is not touched.)'))return;const keep=S.settings;S=blank();S.settings=Object.assign(keep,{demo:false});save();render()}
