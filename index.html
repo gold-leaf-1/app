@@ -74,7 +74,7 @@ div.item{cursor:pointer}
 .mapkey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted);margin-left:auto}
 .mapkey i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .pin b{display:block;font-size:15px;margin-bottom:2px}.pin .s{font-size:13px;color:#737a6c;margin-bottom:8px}.pin .row{display:flex;flex-wrap:wrap;gap:6px}
-.pin a.btn,.pin button.btn{color:inherit;text-decoration:none}
+.pin a.btn,.pin button.btn{color:#fff;text-decoration:none}
 .item .amt{font-weight:650;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .dot{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;font-size:13px;font-weight:700}
 .dot.sale{background:var(--greenbg);color:var(--green)} .dot.purchase{background:var(--goldbg);color:var(--gold)}
@@ -86,10 +86,10 @@ div.item{cursor:pointer}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;font-size:14px}
 .chip.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
-.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 16px;font-weight:600}
+.btn{border:1px solid var(--green);background:var(--green);color:#fff;border-radius:12px;padding:12px 16px;font-weight:600}
 .btn.primary{background:var(--green);border-color:var(--green);color:#fff}
-a.btn{text-decoration:none;color:var(--ink);display:inline-block}
-.btn.danger{color:var(--red)} .btn.block{width:100%} .btn.sm{padding:8px 12px;font-size:14px}
+a.btn{text-decoration:none;color:#fff;display:inline-block}
+.btn.danger{background:var(--card);border-color:var(--line);color:var(--red)} .btn.block{width:100%} .btn.sm{padding:8px 12px;font-size:14px}
 .row{display:flex;gap:10px;align-items:center} .row>.grow{flex:1;min-width:0}
 .wrap{flex-wrap:wrap}
 
@@ -762,7 +762,7 @@ function openEntry(id){
     <h3>You paid it — how?</h3><div class="chips">${METHODS.map(m=>`<button class="chip" onclick="markPaid('${e.id}','${m}')">${m}</button>`).join('')}</div>
     <div class="row" style="margin-top:18px"><span class="grow"></span><button class="btn" onclick="editEntry('${e.id}')">Edit</button></div>`);return}
   if(e.type!=='sale'){editEntry(id);return}
-  sheet(`<div class="sheet-head"><h2 style="margin:0">${esc(e.party)}</h2><span class="grow"></span><button class="btn sm" style="margin-right:8px" onclick="editEntry('${e.id}')">Edit</button><button class="close" onclick="closeSheet()">✕</button></div>`+`
+  sheet(head(esc(e.party))+`<div style="text-align:center;margin:2px 0 12px"><button class="btn" style="width:70%;max-width:320px" onclick="editEntry('${e.id}')">Edit</button></div>`+`
   <div class="card"><div class="row"><div class="grow"><div class="muted small">${nice(e.date)}${e.invoiceNo?' · Invoice '+e.invoiceNo:''}</div><div style="font-size:28px;font-weight:750" class="num">${money(e.amount)}</div></div>
   <span class="badge ${e.status==='paid'?'b-paid':'b-unpaid'}">${e.status==='paid'?'Paid · '+esc(e.method):'Not paid yet'}</span></div>
   <table class="t" style="margin-top:8px">${(e.items||[]).map(i=>`<tr><td>${esc(i.product)}</td><td class="r">${i.qty} × ${money(i.price)}</td><td class="r">${money(i.qty*i.price)}</td></tr>`).join('')}</table>
