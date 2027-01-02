@@ -278,6 +278,7 @@ function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 const live=()=>S.entries.filter(e=>!e.deleted);
 const ofType=t=>live().filter(e=>e.type===t);
 const product=n=>S.products.find(p=>p.name===n);
+const productsAZ=()=>[...S.products].sort((a,b)=>String(a.name).localeCompare(String(b.name),'en',{sensitivity:'base',numeric:true}));   // the drop-down of a sale, A to Z
 const customer=n=>S.customers.find(c=>c.name.toLowerCase()===String(n||'').toLowerCase());
 
 function seedDemo(){
@@ -559,7 +560,7 @@ function setZip(v){draft.zip=(String(v).match(/\d{5}/)||[''])[0]}
 function recalc(){if(draft.type==='sale'){draft.amount=Math.round((sum(draft.items,i=>i.qty*i.price)+(+draft.fee||0))*100)/100;const a=$('#amt');if(a)a.value=draft.amount}}
 function setItem(i,k,v){const it=draft.items[i];if(k==='product'){it.product=v;const p=product(v),c=customer(draft.party);if(p)it.price=c&&c.type==='Store'?p.wholesale:p.retail;recalc();showForm();return}
   it[k]=+v||0;recalc()}
-function addItem(){const p=S.products[0];draft.items.push({product:p?.name||'',qty:1,price:p?.retail||0});recalc();showForm()}
+function addItem(){const p=productsAZ()[0];draft.items.push({product:p?.name||'',qty:1,price:p?.retail||0});recalc();showForm()}
 function delItem(i){draft.items.splice(i,1);recalc();showForm()}
 function setD(k,v,re){draft[k]=v;if(re)showForm();taskAuto()}
 function showForm(){
@@ -588,7 +589,8 @@ function showForm(){
   if(d.type==='sale'){
     h+=`<div class="small muted" style="margin-top:10px">Fields marked ${REQ} are needed before it can be saved.</div><label class="f">Customer${REQ}</label><input class="in" list="custs" value="${esc(d.party)}" placeholder="Store or person" oninput="draft.party=this.value"><datalist id="custs">${S.customers.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
     <label class="f">What they got: kind, size and how many${REQ}</label>
-    ${d.items.map((it,i)=>`<div class="itemrow"><select class="in" onchange="setItem(${i},'product',this.value)">${S.products.map(p=>`<option ${p.name===it.product?'selected':''}>${esc(p.name)}</option>`).join('')}${product(it.product)?'':`<option selected>${esc(it.product)}</option>`}</select>
+    ${d.items.length?`<div class="itemrow small muted" style="margin-bottom:2px"><span>Item</span><span>Qty</span><span>Price each</span><span></span></div>`:''}
+    ${d.items.map((it,i)=>`<div class="itemrow"><select class="in" onchange="setItem(${i},'product',this.value)">${productsAZ().map(p=>`<option ${p.name===it.product?'selected':''}>${esc(p.name)}</option>`).join('')}${product(it.product)?'':`<option selected>${esc(it.product)}</option>`}</select>
       <input class="in" type="number" inputmode="decimal" value="${it.qty}" oninput="setItem(${i},'qty',this.value)" aria-label="Quantity">
       <input class="in" type="number" inputmode="decimal" step="0.01" value="${it.price}" oninput="setItem(${i},'price',this.value)" aria-label="Price each">
       <button class="x" onclick="delItem(${i})">✕</button></div>`).join('')}
@@ -760,7 +762,7 @@ function openEntry(id){
     <h3>You paid it — how?</h3><div class="chips">${METHODS.map(m=>`<button class="chip" onclick="markPaid('${e.id}','${m}')">${m}</button>`).join('')}</div>
     <div class="row" style="margin-top:18px"><span class="grow"></span><button class="btn" onclick="editEntry('${e.id}')">Edit</button></div>`);return}
   if(e.type!=='sale'){editEntry(id);return}
-  sheet(head(esc(e.party))+`
+  sheet(`<div class="sheet-head"><h2 style="margin:0">${esc(e.party)}</h2><span class="grow"></span><button class="btn sm" style="margin-right:8px" onclick="editEntry('${e.id}')">Edit</button><button class="close" onclick="closeSheet()">✕</button></div>`+`
   <div class="card"><div class="row"><div class="grow"><div class="muted small">${nice(e.date)}${e.invoiceNo?' · Invoice '+e.invoiceNo:''}</div><div style="font-size:28px;font-weight:750" class="num">${money(e.amount)}</div></div>
   <span class="badge ${e.status==='paid'?'b-paid':'b-unpaid'}">${e.status==='paid'?'Paid · '+esc(e.method):'Not paid yet'}</span></div>
   <table class="t" style="margin-top:8px">${(e.items||[]).map(i=>`<tr><td>${esc(i.product)}</td><td class="r">${i.qty} × ${money(i.price)}</td><td class="r">${money(i.qty*i.price)}</td></tr>`).join('')}</table>
@@ -774,8 +776,7 @@ function openEntry(id){
   <p class="small muted" style="margin:8px 0 0">${e.invoiceFile?`Invoice ${esc(e.invoiceNo)} is saved in the Invoices folder in Google Drive. When this sale changes, the PDF is updated by itself at the next sync and keeps its number.${invPdf[e.id]?'':' To share it from here, tap Update invoice first.'}`:'Makes the PDF, gives it the next invoice number and saves it in the Invoices folder in Google Drive.'}</p>
   <label class="f" style="margin-top:14px">Email it to the customer</label>
   <div class="row"><input class="in grow" id="invTo" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="customer@example.com" value="${esc((customer(e.party)||{}).email||'')}"><button class="btn" onclick="emailInvoice('${e.id}')">Send</button></div>
-  <p class="small muted" style="margin:6px 0 0">Sends the invoice PDF from the business Gmail and marks it Sent. The address is remembered for this customer.</p>
-  <div class="row" style="margin-top:18px"><span class="grow"></span><button class="btn" onclick="editEntry('${e.id}')">Edit</button></div>`);
+  <p class="small muted" style="margin:6px 0 0">Sends the invoice PDF from the business Gmail and marks it Sent. The address is remembered for this customer.</p>`);
 }
 function printInvoice(id){
   const e=S.entries.find(x=>x.id===id);
